@@ -82,7 +82,11 @@ export function validateVideoScript(raw: unknown): VideoScript {
 
 export async function generateVideoScript(item: ContentItem): Promise<VideoScript> {
   const apiKey = requireEnv('GROQ_API_KEY');
-  const groq = new Groq({ apiKey });
+  const groq = new Groq({
+    apiKey,
+    timeout: env.GROQ_TIMEOUT_MS,
+    maxRetries: 0,
+  });
 
   const userPrompt = [
     `Fonte: ${item.source}`,
@@ -94,7 +98,10 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
   try {
     const completion = await groq.chat.completions.create({
       model: env.GROQ_MODEL,
-      temperature: 0.4,
+      temperature: env.GROQ_TEMPERATURE,
+      max_completion_tokens: env.GROQ_MAX_COMPLETION_TOKENS,
+      top_p: env.GROQ_TOP_P,
+      ...(env.GROQ_REASONING_EFFORT ? { reasoning_effort: env.GROQ_REASONING_EFFORT } : {}),
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },

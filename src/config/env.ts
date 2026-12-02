@@ -9,6 +9,22 @@ export function isPlaceholder(value: string | undefined): boolean {
   return PLACEHOLDER_MARKERS.some((marker) => value.includes(marker));
 }
 
+export type GroqReasoningEffort = 'none' | 'default' | 'low' | 'medium' | 'high';
+
+const REASONING_EFFORTS: ReadonlySet<GroqReasoningEffort> = new Set([
+  'none',
+  'default',
+  'low',
+  'medium',
+  'high',
+]);
+
+function parseReasoningEffort(value: string | undefined): GroqReasoningEffort | undefined {
+  if (!value) return undefined;
+  const normalized = value.trim().toLowerCase() as GroqReasoningEffort;
+  return REASONING_EFFORTS.has(normalized) ? normalized : undefined;
+}
+
 function parseBool(value: string | undefined, defaultValue: boolean): boolean {
   if (value === undefined) return defaultValue;
   return value.trim().toLowerCase() === 'true';
@@ -30,6 +46,11 @@ export const env = {
   GITHUB_TOKEN: process.env.GITHUB_TOKEN ?? '',
 
   GROQ_MODEL: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
+  GROQ_TEMPERATURE: parseNumber(process.env.GROQ_TEMPERATURE, 0.4),
+  GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 2048),
+  GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
+  GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
+  GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
   ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID ?? 'pNInz6obpgDQGcFmaJgB',
   ELEVENLABS_MODEL_ID: process.env.ELEVENLABS_MODEL_ID ?? 'eleven_multilingual_v2',
 

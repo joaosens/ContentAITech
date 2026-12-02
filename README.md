@@ -116,7 +116,7 @@ Copie `.env.example` para `.env` e preencha suas chaves:
 | Variável | Descrição |
 | :--- | :--- |
 | `ENV`, `DEBUG` | Modo de execução (`development`/`production`) e debug |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Chave Groq e modelo LLM (ex.: `openai/gpt-oss-120b` ou `llama-3.3-70b-versatile`) |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo LLM (ex.: `openai/gpt-oss-120b` ou `llama-3.3-70b-versatile`) e parâmetros de geração/timeout |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` | Chave ElevenLabs, ID da voz e modelo TTS |
 | `OBSIDIAN_REST_API_KEY`, `OBSIDIAN_API_URL`, `OBSIDIAN_ALLOW_SELF_SIGNED`, `OBSIDIAN_VAULT_FOLDER` | Conexão com o plugin Obsidian Local REST API e pasta de notas |
 | `GITHUB_TOKEN`, `GITHUB_LOOKBACK_DAYS`, `GITHUB_TOPICS` | Token GitHub e filtros de busca por tópico |
