@@ -1,0 +1,32 @@
+{
+  "contentId": 1,
+  "sourceUrl": "https://news.ycombinator.com",
+  "script": {
+    "title": "MCP + Agents: Pare de Queimar Horas no CRUD",
+    "hook_audio": "Você ainda escreve boilerplate na mão enquanto seu concorrente entrega em dez minutos.",
+    "body_audio": "Model Context Protocol conecta agentes direto no seu terminal e banco de produção com zero cola manual. Instale o servidor, exponha seus schemas e automatize deploy, testes e triagem em segundos.",
+    "visual_commands": [
+      {
+        "type": "terminal",
+        "text_content": "$ npx @senslabs/mcp-agent init --strict\n[ok] Conectado ao SQLite local\n[ok] Pipeline Dark Tech pronto em 1.4s",
+        "highlight_keywords": ["npx", "--strict", "Dark", "1.4s"]
+      },
+      {
+        "type": "code_block",
+        "text_content": "export async function shipFast(repo: string) {\n  const ctx = await mcp.connect(repo);\n  return ctx.deploy({ zeroDowntime: true });\n}",
+        "highlight_keywords": ["mcp.connect", "deploy", "zeroDowntime"]
+      },
+      {
+        "type": "browser_screenshot",
+        "text_content": "https://news.ycombinator.com",
+        "highlight_keywords": ["produção", "automatize"]
+      }
+    ]
+  },
+  "audioFile": "audio.mp3",
+  "timingsFile": "timings.json",
+  "screenshotFile": "screenshot.png",
+  "hasAudio": false,
+  "hasScreenshot": false,
+  "durationSec": 12
+}
