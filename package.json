@@ -1,0 +1,38 @@
+{
+  "name": "content-ai-tech",
+  "version": "1.0.0",
+  "description": "Máquina de Automação de Vídeos Dark Tech (Sens Labs) - Node.js + Remotion",
+  "private": true,
+  "scripts": {
+    "ingest": "tsx src/ingestion/index.ts",
+    "orchestrate": "tsx src/orchestration/index.ts",
+    "approval:watch": "tsx src/orchestration/cron_approval.ts",
+    "approval:once": "tsx src/orchestration/cron_approval.ts --once",
+    "render:video": "npx remotion render src/remotion/index.ts MainComposition out/video_final.mp4",
+    "studio": "npx remotion studio src/remotion/index.ts",
+    "typecheck": "tsc --noEmit",
+    "verify:e2e": "tsx src/verify.ts"
+  },
+  "dependencies": {
+    "@fontsource/fira-code": "^5.3.0",
+    "@remotion/cli": "^4.0.548",
+    "axios": "^1.22.0",
+    "dotenv": "^18.0.10",
+    "elevenlabs": "^1.59.0",
+    "groq-sdk": "^1.6.0",
+    "node-cron": "^4.6.0",
+    "playwright": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548",
+    "sqlite3": "^6.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/node-cron": "^3.0.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

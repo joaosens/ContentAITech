@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.prod
+out/*
+!out/.gitkeep
+data/*.db
+data/*.db-*
+data/*.sqlite
+assets/audio.mp3
+assets/timings.json
+assets/screenshot.png
+.remotion/
+dist/
+.DS_Store
