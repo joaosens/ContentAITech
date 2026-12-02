@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import https from 'node:https';
+import path from 'node:path';
 import axios, { type AxiosInstance } from 'axios';
 import { env, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
@@ -17,13 +19,24 @@ function encodeVaultPath(vaultPath: string): string {
 }
 
 function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'roteiro-dark-tech';
+  return (
+    input
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'roteiro-dark-tech'
+  );
+}
+
+function resolveLocalVaultFile(vaultPath: string): string {
+  const relativeSegments = vaultPath.split('/').filter(Boolean);
+  return path.resolve(env.OBSIDIAN_VAULT_PATH, ...relativeSegments);
+}
+
+function useLocalVaultFs(): boolean {
+  return env.OBSIDIAN_VAULT_PATH.length > 0;
 }
 
 function createObsidianClient(): AxiosInstance {
@@ -134,19 +147,32 @@ export async function sendScriptToObsidian(
   item: ContentItem,
   script: VideoScript,
 ): Promise<string> {
-  const client = createObsidianClient();
   const datePrefix = new Date().toISOString().slice(0, 10);
   const filename = `${datePrefix}-${slugify(script.title)}.md`;
   const vaultPath = `${env.OBSIDIAN_VAULT_FOLDER}/${filename}`;
   const markdown = formatScriptToMarkdown(item, script);
 
-  try {
-    await client.post(`/vault/${encodeVaultPath(vaultPath)}`, markdown, {
-      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
-    });
-  } catch (err) {
-    failFastOnRateLimit('Obsidian REST API (POST vault)', err);
-    throw err;
+  if (useLocalVaultFs()) {
+    const targetFile = resolveLocalVaultFile(vaultPath);
+    fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+    fs.writeFileSync(targetFile, markdown, 'utf-8');
+  } else {
+    const client = createObsidianClient();
+    try {
+      await client.post(`/vault/${encodeVaultPath(vaultPath)}`, markdown, {
+        headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+      });
+    } catch (err) {
+      failFastOnRateLimit('Obsidian REST API (POST vault)', err);
+      if (axios.isAxiosError(err) && err.response?.status === 404) {
+        throw new Error(
+          `Obsidian REST API retornou 404 em ${env.OBSIDIAN_API_URL}/vault/. ` +
+            'Verifique se o plugin "Local REST API" está ativo nessa URL (a porta 2768 costuma ser o servidor MCP) ' +
+            'ou defina OBSIDIAN_VAULT_PATH no .env para gravar direto no diretório do cofre.',
+        );
+      }
+      throw err;
+    }
   }
 
   if (item.id !== undefined) {
@@ -157,9 +183,26 @@ export async function sendScriptToObsidian(
 }
 
 export async function findApprovedNotes(): Promise<ObsidianNote[]> {
-  const client = createObsidianClient();
   const folder = env.OBSIDIAN_VAULT_FOLDER;
 
+  if (useLocalVaultFs()) {
+    const folderDir = resolveLocalVaultFile(folder);
+    if (!fs.existsSync(folderDir)) return [];
+
+    const mdFiles = fs.readdirSync(folderDir).filter((f) => f.endsWith('.md'));
+    const approvedNotes: ObsidianNote[] = [];
+
+    for (const file of mdFiles) {
+      const notePath = `${folder}/${file}`;
+      const content = fs.readFileSync(resolveLocalVaultFile(notePath), 'utf-8');
+      const parsed = parseApprovedMarkdown(notePath, content);
+      if (parsed) approvedNotes.push(parsed);
+    }
+
+    return approvedNotes;
+  }
+
+  const client = createObsidianClient();
   let files: string[] = [];
   try {
     const listRes = await client.get<{ files?: string[] }>(`/vault/${encodeVaultPath(folder)}/`);
@@ -188,7 +231,10 @@ export async function findApprovedNotes(): Promise<ObsidianNote[]> {
       }
     } catch (err) {
       failFastOnRateLimit(`Obsidian REST API (GET ${notePath})`, err);
-      console.warn(`[obsidian] Falha ao ler nota ${notePath}:`, err instanceof Error ? err.message : err);
+      console.warn(
+        `[obsidian] Falha ao ler nota ${notePath}:`,
+        err instanceof Error ? err.message : err,
+      );
     }
   }
 
@@ -196,17 +242,26 @@ export async function findApprovedNotes(): Promise<ObsidianNote[]> {
 }
 
 export async function markNoteAsPublished(vaultPath: string): Promise<void> {
-  const client = createObsidianClient();
+  const applyPublishedTags = (raw: string): string =>
+    raw
+      .replace(/#approved\b/g, '#published')
+      .replace(/^status:\s*(pending_review|approved)\s*$/m, 'status: published');
 
+  if (useLocalVaultFs()) {
+    const targetFile = resolveLocalVaultFile(vaultPath);
+    const current = fs.readFileSync(targetFile, 'utf-8');
+    fs.writeFileSync(targetFile, applyPublishedTags(current), 'utf-8');
+    return;
+  }
+
+  const client = createObsidianClient();
   try {
     const res = await client.get<string>(`/vault/${encodeVaultPath(vaultPath)}`, {
       headers: { Accept: 'text/markdown' },
       responseType: 'text',
     });
 
-    const updated = String(res.data)
-      .replace(/#approved\b/g, '#published')
-      .replace(/^status:\s*(pending_review|approved)\s*$/m, 'status: published');
+    const updated = applyPublishedTags(String(res.data));
 
     await client.put(`/vault/${encodeVaultPath(vaultPath)}`, updated, {
       headers: { 'Content-Type': 'text/markdown; charset=utf-8' },

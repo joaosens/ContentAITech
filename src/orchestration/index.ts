@@ -1,4 +1,5 @@
 import { closeDb, getNextPendingItem, initDb, updateContentStatus } from '../ingestion/db';
+import type { VideoScript } from '../types';
 import { generateVideoScript } from './llm';
 import { sendScriptToObsidian } from './obsidian';
 
@@ -14,22 +15,25 @@ export async function runOrchestrationOnce(): Promise<void> {
 
       console.log(`[orchestration] Processando item #${item.id}: ${item.title}`);
 
+      let script: VideoScript;
       try {
-        const script = await generateVideoScript(item);
-        const vaultPath = await sendScriptToObsidian(item, script);
-        console.log(
-          `[orchestration] Roteiro enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`,
-        );
-        return;
+        script = await generateVideoScript(item);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(
-          `[orchestration] Falha ao gerar roteiro para item #${item.id} ("${item.title}"). Marcando status como "failed" e seguindo para o próximo item. Motivo: ${message}`,
+          `[orchestration] Falha no Groq para item #${item.id} ("${item.title}"). Marcando status como "failed" e seguindo para o próximo item. Motivo: ${message}`,
         );
         if (item.id !== undefined) {
           await updateContentStatus(item.id, 'failed');
         }
+        continue;
       }
+
+      const vaultPath = await sendScriptToObsidian(item, script);
+      console.log(
+        `[orchestration] Roteiro enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`,
+      );
+      return;
     }
   } finally {
     await closeDb();

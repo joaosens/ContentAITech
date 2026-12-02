@@ -57,6 +57,7 @@ export const env = {
   OBSIDIAN_API_URL: (process.env.OBSIDIAN_API_URL ?? 'https://127.0.0.1:27124').replace(/\/+$/, ''),
   OBSIDIAN_ALLOW_SELF_SIGNED: parseBool(process.env.OBSIDIAN_ALLOW_SELF_SIGNED, true),
   OBSIDIAN_VAULT_FOLDER: (process.env.OBSIDIAN_VAULT_FOLDER ?? 'SensLabs/Vault').replace(/^\/+|\/+$/g, ''),
+  OBSIDIAN_VAULT_PATH: (process.env.OBSIDIAN_VAULT_PATH ?? '').trim(),
 
   HN_MIN_POINTS: parseNumber(process.env.HN_MIN_POINTS, 100),
   HN_LOOKBACK_HOURS: parseNumber(process.env.HN_LOOKBACK_HOURS, 24),

@@ -7,20 +7,26 @@ export interface RateLimitErrorInfo {
   retryAfter?: string;
 }
 
+function extractResponseMessage(data: unknown, fallback: string): string {
+  if (typeof data === 'object' && data !== null) {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj.message === 'string') return obj.message;
+    if (typeof obj.error === 'string') return obj.error;
+    if (typeof obj.error === 'object' && obj.error !== null && 'message' in obj.error) {
+      return String((obj.error as { message: unknown }).message);
+    }
+  }
+  return fallback;
+}
+
 export function isRateLimitOrForbidden(err: unknown): RateLimitErrorInfo | null {
   if (axios.isAxiosError(err)) {
     const status = err.response?.status;
-    if (status === 403 || status === 429) {
+    if (status === 401 || status === 403 || status === 429) {
       const headers = err.response?.headers ?? {};
-      const dataMessage =
-        typeof err.response?.data === 'object' &&
-        err.response?.data !== null &&
-        'message' in err.response.data
-          ? String((err.response.data as { message: unknown }).message)
-          : err.message;
       return {
         status,
-        message: dataMessage,
+        message: extractResponseMessage(err.response?.data, err.message),
         rateLimitRemaining:
           headers['x-ratelimit-remaining'] !== undefined
             ? String(headers['x-ratelimit-remaining'])
@@ -34,7 +40,7 @@ export function isRateLimitOrForbidden(err: unknown): RateLimitErrorInfo | null 
 
   if (typeof err === 'object' && err !== null && 'status' in err) {
     const status = Number((err as { status: unknown }).status);
-    if (status === 403 || status === 429) {
+    if (status === 401 || status === 403 || status === 429) {
       const message =
         'message' in err ? String((err as { message: unknown }).message) : 'API error';
       return { status, message };
