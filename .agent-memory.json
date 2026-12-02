@@ -1,6 +1,23 @@
 {
-  "stack": "Unknown",
-  "keyFiles": {},
-  "decisions": [],
-  "updatedAt": "2026-12-02T22:08:03.484Z"
+  "stack": "Node.js v24, TypeScript, Remotion v4, React 19, SQLite3, Axios, Groq SDK, ElevenLabs REST, Playwright, node-cron",
+  "keyFiles": {
+    "src/config/env.ts": "Configuração tipada do .env e fail-fast",
+    "src/config/http.ts": "Fail-fast HTTP 403/429 com process.exit(1)",
+    "src/ingestion/db.ts": "SQLite content_pool com deduplicação por URL",
+    "src/ingestion/github.ts": "Ingestão GitHub REST por tópicos + README",
+    "src/ingestion/hackernews.ts": "Ingestão Algolia HN 24h (>100 pts)",
+    "src/orchestration/cron_approval.ts": "Polling cron #approved -> assets -> render",
+    "src/orchestration/elevenlabs.ts": "TTS with-timestamps -> audio.mp3 + timings.json",
+    "src/orchestration/llm.ts": "Roteiro JSON estrito via Groq SDK",
+    "src/orchestration/obsidian.ts": "Obsidian Local REST API (#pending_review -> #approved -> #published)",
+    "src/orchestration/render.ts": "CLI Remotion render + publicação + limpeza de assets",
+    "src/orchestration/screenshot.ts": "Playwright headless dark-mode screenshot",
+    "src/remotion/MainComposition.tsx": "Layout Developer Brutalism 1080x1920 + Audio + KineticCaption",
+    "src/remotion/Root.tsx": "Composição MainComposition 30fps com calculateMetadata",
+    "src/verify.ts": "Suíte de verificação E2E (5 checks)"
+  },
+  "decisions": [
+    "Fail-Fast 403/429 via src/config/http.ts (zero wait/retry loops); usar axios em vez de fetch nativo no Windows para evitar timeout IPv6; Remotion v4 com staticFile em ./assets e limpeza seletiva de runtime assets."
+  ],
+  "updatedAt": "2026-12-02T22:48:56.661Z"
 }
