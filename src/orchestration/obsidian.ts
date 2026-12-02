@@ -1,0 +1,218 @@
+import https from 'node:https';
+import axios, { type AxiosInstance } from 'axios';
+import { env, requireEnv } from '../config/env';
+import { failFastOnRateLimit } from '../config/http';
+import { updateContentStatus } from '../ingestion/db';
+import type { ContentItem, ObsidianNote, VideoScript } from '../types';
+import { validateVideoScript } from './llm';
+
+const SCRIPT_JSON_MARKER = '<!-- RENDER_SCRIPT_JSON -->';
+
+function encodeVaultPath(vaultPath: string): string {
+  return vaultPath
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+}
+
+function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'roteiro-dark-tech';
+}
+
+function createObsidianClient(): AxiosInstance {
+  const apiKey = requireEnv('OBSIDIAN_REST_API_KEY');
+  const isHttps = env.OBSIDIAN_API_URL.startsWith('https://');
+
+  return axios.create({
+    baseURL: env.OBSIDIAN_API_URL,
+    timeout: 15000,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+    },
+    ...(isHttps
+      ? {
+          httpsAgent: new https.Agent({
+            rejectUnauthorized: !env.OBSIDIAN_ALLOW_SELF_SIGNED,
+          }),
+        }
+      : {}),
+  });
+}
+
+export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): string {
+  const createdAt = new Date().toISOString();
+  const frontmatter = [
+    '---',
+    `content_id: ${item.id ?? 0}`,
+    `source: ${item.source}`,
+    `source_url: "${item.url}"`,
+    'status: pending_review',
+    `created_at: ${createdAt}`,
+    '---',
+  ].join('\n');
+
+  const visualSections = script.visual_commands
+    .map(
+      (cmd, idx) =>
+        `### ${idx + 1}. [${cmd.type}]\n\`\`\`\n${cmd.text_content}\n\`\`\`\n- Keywords: ${cmd.highlight_keywords.join(', ') || 'nenhuma'}`,
+    )
+    .join('\n\n');
+
+  const jsonBlock = `${SCRIPT_JSON_MARKER}\n\`\`\`json\n${JSON.stringify(script, null, 2)}\n\`\`\``;
+
+  return [
+    frontmatter,
+    '',
+    '#pending_review',
+    '',
+    `# ${script.title}`,
+    '',
+    `> Fonte: [${item.title}](${item.url})`,
+    '',
+    '## Hook (0s - 3s)',
+    script.hook_audio,
+    '',
+    '## Body',
+    script.body_audio,
+    '',
+    '## Visual Commands',
+    visualSections,
+    '',
+    '## Payload de Renderização (Não editar manualmente)',
+    jsonBlock,
+    '',
+  ].join('\n');
+}
+
+function extractFrontmatterField(markdown: string, key: string): string | undefined {
+  const fmMatch = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!fmMatch) return undefined;
+  const lineRegex = new RegExp(`^${key}:\\s*(.+)$`, 'm');
+  const match = fmMatch[1].match(lineRegex);
+  if (!match) return undefined;
+  return match[1].trim().replace(/^["']|["']$/g, '');
+}
+
+export function parseApprovedMarkdown(vaultPath: string, markdown: string): ObsidianNote | null {
+  const hasApprovedTag = /(^|\s)#approved(\s|$)/m.test(markdown);
+  const hasPublishedTag = /(^|\s)#published(\s|$)/m.test(markdown);
+  if (!hasApprovedTag || hasPublishedTag) {
+    return null;
+  }
+
+  const markerIdx = markdown.indexOf(SCRIPT_JSON_MARKER);
+  const searchRegion = markerIdx >= 0 ? markdown.slice(markerIdx) : markdown;
+  const jsonMatch = searchRegion.match(/```json\r?\n([\s\S]*?)\r?\n```/);
+  if (!jsonMatch) {
+    throw new Error(`Nota aprovada "${vaultPath}" não contém bloco JSON de roteiro.`);
+  }
+
+  const rawJson: unknown = JSON.parse(jsonMatch[1]);
+  const script = validateVideoScript(rawJson);
+
+  const contentIdRaw = extractFrontmatterField(markdown, 'content_id');
+  const contentId = contentIdRaw && Number(contentIdRaw) > 0 ? Number(contentIdRaw) : undefined;
+  const sourceUrl = extractFrontmatterField(markdown, 'source_url') ?? '';
+
+  return {
+    path: vaultPath,
+    contentId,
+    sourceUrl,
+    script,
+    rawMarkdown: markdown,
+  };
+}
+
+export async function sendScriptToObsidian(
+  item: ContentItem,
+  script: VideoScript,
+): Promise<string> {
+  const client = createObsidianClient();
+  const datePrefix = new Date().toISOString().slice(0, 10);
+  const filename = `${datePrefix}-${slugify(script.title)}.md`;
+  const vaultPath = `${env.OBSIDIAN_VAULT_FOLDER}/${filename}`;
+  const markdown = formatScriptToMarkdown(item, script);
+
+  try {
+    await client.post(`/vault/${encodeVaultPath(vaultPath)}`, markdown, {
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    });
+  } catch (err) {
+    failFastOnRateLimit('Obsidian REST API (POST vault)', err);
+    throw err;
+  }
+
+  if (item.id !== undefined) {
+    await updateContentStatus(item.id, 'awaiting_approval', vaultPath);
+  }
+
+  return vaultPath;
+}
+
+export async function findApprovedNotes(): Promise<ObsidianNote[]> {
+  const client = createObsidianClient();
+  const folder = env.OBSIDIAN_VAULT_FOLDER;
+
+  let files: string[] = [];
+  try {
+    const listRes = await client.get<{ files?: string[] }>(`/vault/${encodeVaultPath(folder)}/`);
+    files = listRes.data.files ?? [];
+  } catch (err) {
+    failFastOnRateLimit('Obsidian REST API (list folder)', err);
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return [];
+    }
+    throw err;
+  }
+
+  const mdFiles = files.filter((f) => f.endsWith('.md'));
+  const approvedNotes: ObsidianNote[] = [];
+
+  for (const file of mdFiles) {
+    const notePath = file.startsWith(folder) ? file : `${folder}/${file}`;
+    try {
+      const noteRes = await client.get<string>(`/vault/${encodeVaultPath(notePath)}`, {
+        headers: { Accept: 'text/markdown' },
+        responseType: 'text',
+      });
+      const parsed = parseApprovedMarkdown(notePath, String(noteRes.data));
+      if (parsed) {
+        approvedNotes.push(parsed);
+      }
+    } catch (err) {
+      failFastOnRateLimit(`Obsidian REST API (GET ${notePath})`, err);
+      console.warn(`[obsidian] Falha ao ler nota ${notePath}:`, err instanceof Error ? err.message : err);
+    }
+  }
+
+  return approvedNotes;
+}
+
+export async function markNoteAsPublished(vaultPath: string): Promise<void> {
+  const client = createObsidianClient();
+
+  try {
+    const res = await client.get<string>(`/vault/${encodeVaultPath(vaultPath)}`, {
+      headers: { Accept: 'text/markdown' },
+      responseType: 'text',
+    });
+
+    const updated = String(res.data)
+      .replace(/#approved\b/g, '#published')
+      .replace(/^status:\s*(pending_review|approved)\s*$/m, 'status: published');
+
+    await client.put(`/vault/${encodeVaultPath(vaultPath)}`, updated, {
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    });
+  } catch (err) {
+    failFastOnRateLimit('Obsidian REST API (mark published)', err);
+    throw err;
+  }
+}
