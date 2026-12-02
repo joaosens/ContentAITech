@@ -6,6 +6,7 @@ import { closeDb, initDb, updateContentStatus } from '../ingestion/db';
 import type { RenderPayload } from '../types';
 import { generateAudioWithTimings } from './elevenlabs';
 import { findApprovedNotes } from './obsidian';
+import { renderAndFinalize } from './render';
 import { captureDarkScreenshot } from './screenshot';
 
 let inProgress = false;
@@ -76,8 +77,10 @@ export async function processApprovedNotes(): Promise<number> {
         await updateContentStatus(note.contentId, 'approved', note.path);
       }
 
+      await renderAndFinalize(payload);
+
       processedCount += 1;
-      console.log(`[cron_approval] Assets e data/current_render.json prontos para "${note.script.title}".`);
+      console.log(`[cron_approval] Pipeline concluído para "${note.script.title}".`);
     }
 
     return processedCount;
