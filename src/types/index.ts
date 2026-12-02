@@ -1,4 +1,4 @@
-export type ContentStatus = 'pending' | 'awaiting_approval' | 'approved' | 'published';
+export type ContentStatus = 'pending' | 'awaiting_approval' | 'approved' | 'published' | 'failed';
 
 export type ContentSource = 'github' | 'hackernews';
 

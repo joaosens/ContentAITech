@@ -3,7 +3,9 @@ import { env, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
 import type { ContentItem, VideoScript, VisualCommand, VisualCommandType } from '../types';
 
-const SYSTEM_PROMPT = `Você é um Tech Lead sênior. Resuma esta tecnologia em um roteiro de vídeo de 30 a 60 segundos com tom agressivo e pragmático. Foco em alavancagem de tempo e dinheiro. Formato JSON estrito.
+const SYSTEM_PROMPT = `REGRA ABSOLUTA: Você é uma máquina geradora de JSON. Não escreva texto fora do JSON. Não peça desculpas nem justifique. Se o input não fizer sentido, gere um roteiro padrão sobre 'Falhas de comunicação entre sistemas'.
+
+Você é um Tech Lead sênior. Resuma esta tecnologia em um roteiro de vídeo de 30 a 60 segundos com tom agressivo e pragmático. Foco em alavancagem de tempo e dinheiro. Formato JSON estrito.
 
 Responda EXCLUSIVAMENTE com um objeto JSON válido seguindo exatamente este schema:
 {
@@ -80,6 +82,25 @@ export function validateVideoScript(raw: unknown): VideoScript {
   };
 }
 
+export function extractFailedGeneration(err: unknown): string | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const errObj = err as {
+    error?: {
+      failed_generation?: unknown;
+      error?: { failed_generation?: unknown };
+    };
+  };
+  const direct = errObj.error?.failed_generation;
+  if (typeof direct === 'string' && direct.trim().length > 0) {
+    return direct;
+  }
+  const nested = errObj.error?.error?.failed_generation;
+  if (typeof nested === 'string' && nested.trim().length > 0) {
+    return nested;
+  }
+  return undefined;
+}
+
 export async function generateVideoScript(item: ContentItem): Promise<VideoScript> {
   const apiKey = requireEnv('GROQ_API_KEY');
   const groq = new Groq({
@@ -118,6 +139,13 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
     return validateVideoScript(parsed);
   } catch (err) {
     failFastOnRateLimit('Groq API', err);
+    const failedGeneration = extractFailedGeneration(err);
+    if (failedGeneration) {
+      console.error(
+        '[llm] Recusa/falha de validação JSON do Groq (failed_generation):',
+        failedGeneration,
+      );
+    }
     throw err;
   }
 }

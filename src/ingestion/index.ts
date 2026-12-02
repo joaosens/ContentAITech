@@ -1,12 +1,14 @@
-import { closeDb, initDb, insertContentItem } from './db';
+import { closeDb, initDb, insertContentItem, isValidRawText } from './db';
 import { fetchGitHubRepos } from './github';
 import { fetchHackerNewsStories } from './hackernews';
+import { env } from '../config/env';
 import type { ContentItem } from '../types';
 
 export interface IngestionSummary {
   fetchedGithub: number;
   fetchedHackerNews: number;
   insertedCount: number;
+  discardedCount: number;
   errors: string[];
 }
 
@@ -17,6 +19,7 @@ export async function runIngestion(): Promise<IngestionSummary> {
     fetchedGithub: 0,
     fetchedHackerNews: 0,
     insertedCount: 0,
+    discardedCount: 0,
     errors: [],
   };
 
@@ -43,6 +46,14 @@ export async function runIngestion(): Promise<IngestionSummary> {
     }
 
     for (const item of items) {
+      if (!isValidRawText(item.raw_text)) {
+        summary.discardedCount += 1;
+        console.warn(
+          `[ingestion] Descartado na origem (raw_text vazio ou curto < ${env.MIN_RAW_TEXT_LENGTH} chars): ${item.title || item.url}`,
+        );
+        continue;
+      }
+
       const inserted = await insertContentItem(item);
       if (inserted) {
         summary.insertedCount += 1;
@@ -50,7 +61,7 @@ export async function runIngestion(): Promise<IngestionSummary> {
     }
 
     console.log(
-      `[ingestion] GitHub=${summary.fetchedGithub}, HackerNews=${summary.fetchedHackerNews}, Novos inseridos=${summary.insertedCount}`,
+      `[ingestion] GitHub=${summary.fetchedGithub}, HackerNews=${summary.fetchedHackerNews}, Novos inseridos=${summary.insertedCount}, Descartados=${summary.discardedCount}`,
     );
     if (summary.errors.length > 0) {
       console.warn('[ingestion] Avisos:', summary.errors);

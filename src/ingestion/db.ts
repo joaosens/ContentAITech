@@ -81,7 +81,15 @@ export async function initDb(): Promise<void> {
   );
 }
 
+export function isValidRawText(rawText: unknown): boolean {
+  return typeof rawText === 'string' && rawText.trim().length >= env.MIN_RAW_TEXT_LENGTH;
+}
+
 export async function insertContentItem(item: Omit<ContentItem, 'id' | 'created_at'>): Promise<boolean> {
+  if (!isValidRawText(item.raw_text) || !item.title || item.title.trim().length === 0) {
+    return false;
+  }
+
   const db = await getDb();
   const result = await runSql(
     db,

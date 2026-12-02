@@ -1,20 +1,36 @@
-import { closeDb, getNextPendingItem, initDb } from '../ingestion/db';
+import { closeDb, getNextPendingItem, initDb, updateContentStatus } from '../ingestion/db';
 import { generateVideoScript } from './llm';
 import { sendScriptToObsidian } from './obsidian';
 
 export async function runOrchestrationOnce(): Promise<void> {
   await initDb();
   try {
-    const item = await getNextPendingItem();
-    if (!item) {
-      console.log('[orchestration] Nenhum item com status "pending" encontrado no SQLite.');
-      return;
-    }
+    while (true) {
+      const item = await getNextPendingItem();
+      if (!item) {
+        console.log('[orchestration] Nenhum item com status "pending" disponível no SQLite.');
+        return;
+      }
 
-    console.log(`[orchestration] Processando item #${item.id}: ${item.title}`);
-    const script = await generateVideoScript(item);
-    const vaultPath = await sendScriptToObsidian(item, script);
-    console.log(`[orchestration] Roteiro enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`);
+      console.log(`[orchestration] Processando item #${item.id}: ${item.title}`);
+
+      try {
+        const script = await generateVideoScript(item);
+        const vaultPath = await sendScriptToObsidian(item, script);
+        console.log(
+          `[orchestration] Roteiro enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`,
+        );
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(
+          `[orchestration] Falha ao gerar roteiro para item #${item.id} ("${item.title}"). Marcando status como "failed" e seguindo para o próximo item. Motivo: ${message}`,
+        );
+        if (item.id !== undefined) {
+          await updateContentStatus(item.id, 'failed');
+        }
+      }
+    }
   } finally {
     await closeDb();
   }

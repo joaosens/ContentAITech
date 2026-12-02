@@ -46,7 +46,7 @@ export const env = {
   GITHUB_TOKEN: process.env.GITHUB_TOKEN ?? '',
 
   GROQ_MODEL: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
-  GROQ_TEMPERATURE: parseNumber(process.env.GROQ_TEMPERATURE, 0.4),
+  GROQ_TEMPERATURE: parseNumber(process.env.GROQ_TEMPERATURE, 0.2),
   GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 2048),
   GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
@@ -60,6 +60,7 @@ export const env = {
 
   HN_MIN_POINTS: parseNumber(process.env.HN_MIN_POINTS, 100),
   HN_LOOKBACK_HOURS: parseNumber(process.env.HN_LOOKBACK_HOURS, 24),
+  MIN_RAW_TEXT_LENGTH: parseNumber(process.env.MIN_RAW_TEXT_LENGTH, 50),
   GITHUB_LOOKBACK_DAYS: parseNumber(process.env.GITHUB_LOOKBACK_DAYS, 7),
   GITHUB_TOPICS: (process.env.GITHUB_TOPICS ?? 'ai-agent,mcp,cursor')
     .split(',')
