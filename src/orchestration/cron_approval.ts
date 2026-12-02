@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import cron from 'node-cron';
 import { env } from '../config/env';
+import { FailFastError } from '../config/http';
 import { closeDb, initDb, updateContentStatus } from '../ingestion/db';
 import type { RenderPayload } from '../types';
 import { generateAudioWithTimings } from './elevenlabs';
@@ -98,16 +99,24 @@ if (require.main === module) {
         console.log(`[cron_approval] Ciclo único finalizado. Notas processadas: ${count}`);
       })
       .catch((err) => {
-        console.error('[cron_approval] Erro no ciclo único:', err);
+        if (!(err instanceof FailFastError)) {
+          console.error('[cron_approval] Erro no ciclo único:', err);
+        }
         process.exit(1);
       });
   } else {
     console.log(`[cron_approval] Agendamento ativo (${env.CRON_APPROVAL_SCHEDULE}).`);
     processApprovedNotes().catch((err) => {
+      if (err instanceof FailFastError) {
+        process.exit(1);
+      }
       console.error('[cron_approval] Erro na execução inicial:', err);
     });
     cron.schedule(env.CRON_APPROVAL_SCHEDULE, () => {
       processApprovedNotes().catch((err) => {
+        if (err instanceof FailFastError) {
+          process.exit(1);
+        }
         console.error('[cron_approval] Erro no ciclo cron:', err);
       });
     });

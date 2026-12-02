@@ -1,7 +1,8 @@
+import { env } from '../config/env';
+import { FailFastError } from '../config/http';
 import { closeDb, initDb, insertContentItem, isValidRawText } from './db';
 import { fetchGitHubRepos } from './github';
 import { fetchHackerNewsStories } from './hackernews';
-import { env } from '../config/env';
 import type { ContentItem } from '../types';
 
 export interface IngestionSummary {
@@ -35,6 +36,9 @@ export async function runIngestion(): Promise<IngestionSummary> {
       summary.fetchedGithub = githubResult.value.length;
       items.push(...githubResult.value);
     } else {
+      if (githubResult.reason instanceof FailFastError) {
+        throw githubResult.reason;
+      }
       summary.errors.push(`GitHub error: ${String(githubResult.reason)}`);
     }
 
@@ -42,6 +46,9 @@ export async function runIngestion(): Promise<IngestionSummary> {
       summary.fetchedHackerNews = hnResult.value.length;
       items.push(...hnResult.value);
     } else {
+      if (hnResult.reason instanceof FailFastError) {
+        throw hnResult.reason;
+      }
       summary.errors.push(`HackerNews error: ${String(hnResult.reason)}`);
     }
 
@@ -75,7 +82,9 @@ export async function runIngestion(): Promise<IngestionSummary> {
 
 if (require.main === module) {
   runIngestion().catch((err) => {
-    console.error('[ingestion] Falha fatal:', err);
+    if (!(err instanceof FailFastError)) {
+      console.error('[ingestion] Falha fatal:', err);
+    }
     process.exit(1);
   });
 }

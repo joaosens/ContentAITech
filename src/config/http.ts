@@ -7,6 +7,20 @@ export interface RateLimitErrorInfo {
   retryAfter?: string;
 }
 
+export class FailFastError extends Error {
+  public readonly status: number;
+  public readonly context: string;
+  public readonly apiMessage: string;
+
+  constructor(context: string, status: number, apiMessage: string) {
+    super(`[FAIL-FAST] ${context} retornou HTTP ${status}: ${apiMessage}`);
+    this.name = 'FailFastError';
+    this.status = status;
+    this.context = context;
+    this.apiMessage = apiMessage;
+  }
+}
+
 function extractResponseMessage(data: unknown, fallback: string): string {
   if (typeof data === 'object' && data !== null) {
     const obj = data as Record<string, unknown>;
@@ -63,8 +77,7 @@ export function failFastOnRateLimit(context: string, err: unknown): void {
     .filter(Boolean)
     .join(', ');
 
-  console.error(
-    `[FAIL-FAST] ${context} retornou HTTP ${info.status}: ${info.message}${extra ? ` (${extra})` : ''}`,
-  );
-  process.exit(1);
+  const formatted = `[FAIL-FAST] ${context} retornou HTTP ${info.status}: ${info.message}${extra ? ` (${extra})` : ''}`;
+  console.error(formatted);
+  throw new FailFastError(context, info.status, info.message);
 }

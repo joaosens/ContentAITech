@@ -1,3 +1,4 @@
+import { FailFastError } from '../config/http';
 import { closeDb, getNextPendingItem, initDb, updateContentStatus } from '../ingestion/db';
 import type { VideoScript } from '../types';
 import { generateVideoScript } from './llm';
@@ -19,6 +20,9 @@ export async function runOrchestrationOnce(): Promise<void> {
       try {
         script = await generateVideoScript(item);
       } catch (err) {
+        if (err instanceof FailFastError) {
+          throw err;
+        }
         const message = err instanceof Error ? err.message : String(err);
         console.error(
           `[orchestration] Falha no Groq para item #${item.id} ("${item.title}"). Marcando status como "failed" e seguindo para o próximo item. Motivo: ${message}`,
@@ -42,7 +46,9 @@ export async function runOrchestrationOnce(): Promise<void> {
 
 if (require.main === module) {
   runOrchestrationOnce().catch((err) => {
-    console.error('[orchestration] Falha fatal:', err);
+    if (!(err instanceof FailFastError)) {
+      console.error('[orchestration] Falha fatal:', err);
+    }
     process.exit(1);
   });
 }
