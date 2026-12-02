@@ -1,0 +1,112 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import cron from 'node-cron';
+import { env } from '../config/env';
+import { closeDb, initDb, updateContentStatus } from '../ingestion/db';
+import type { RenderPayload } from '../types';
+import { generateAudioWithTimings } from './elevenlabs';
+import { findApprovedNotes } from './obsidian';
+import { captureDarkScreenshot } from './screenshot';
+
+let inProgress = false;
+
+function resolveScreenshotUrl(fallbackUrl: string, commandText: string): string {
+  const match = commandText.match(/https?:\/\/[^\s"'`]+/i);
+  if (match) return match[0];
+  return fallbackUrl;
+}
+
+export async function processApprovedNotes(): Promise<number> {
+  if (inProgress) {
+    console.log('[cron_approval] Execução anterior ainda em andamento, pulando ciclo.');
+    return 0;
+  }
+
+  inProgress = true;
+  let processedCount = 0;
+
+  try {
+    await initDb();
+    const notes = await findApprovedNotes();
+    if (notes.length === 0) {
+      console.log('[cron_approval] Nenhuma nota #approved encontrada no Obsidian.');
+      return 0;
+    }
+
+    for (const note of notes) {
+      console.log(`[cron_approval] Nota aprovada detectada: ${note.path}`);
+
+      const timings = await generateAudioWithTimings(note.script);
+
+      const screenshotCmd = note.script.visual_commands.find(
+        (cmd) => cmd.type === 'browser_screenshot',
+      );
+      let hasScreenshot = false;
+      if (screenshotCmd) {
+        const targetUrl = resolveScreenshotUrl(note.sourceUrl, screenshotCmd.text_content);
+        if (targetUrl) {
+          await captureDarkScreenshot(targetUrl, 'assets/screenshot.png');
+          hasScreenshot = true;
+        }
+      }
+
+      const payload: RenderPayload = {
+        contentId: note.contentId,
+        sourceUrl: note.sourceUrl,
+        obsidianPath: note.path,
+        script: note.script,
+        audioFile: 'audio.mp3',
+        timingsFile: 'timings.json',
+        screenshotFile: hasScreenshot ? 'screenshot.png' : undefined,
+        hasAudio: true,
+        hasScreenshot,
+        durationSec: timings.durationSec,
+        words: timings.words,
+      };
+
+      const dataDir = path.resolve(process.cwd(), 'data');
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dataDir, 'current_render.json'),
+        JSON.stringify(payload, null, 2),
+        'utf-8',
+      );
+
+      if (note.contentId !== undefined) {
+        await updateContentStatus(note.contentId, 'approved', note.path);
+      }
+
+      processedCount += 1;
+      console.log(`[cron_approval] Assets e data/current_render.json prontos para "${note.script.title}".`);
+    }
+
+    return processedCount;
+  } finally {
+    await closeDb();
+    inProgress = false;
+  }
+}
+
+if (require.main === module) {
+  const runOnce = process.argv.includes('--once');
+  if (runOnce) {
+    processApprovedNotes()
+      .then((count) => {
+        console.log(`[cron_approval] Ciclo único finalizado. Notas processadas: ${count}`);
+      })
+      .catch((err) => {
+        console.error('[cron_approval] Erro no ciclo único:', err);
+        process.exit(1);
+      });
+  } else {
+    console.log(`[cron_approval] Agendamento ativo (${env.CRON_APPROVAL_SCHEDULE}).`);
+    processApprovedNotes().catch((err) => {
+      console.error('[cron_approval] Erro na execução inicial:', err);
+    });
+    cron.schedule(env.CRON_APPROVAL_SCHEDULE, () => {
+      processApprovedNotes().catch((err) => {
+        console.error('[cron_approval] Erro no ciclo cron:', err);
+      });
+    });
+  }
+}
