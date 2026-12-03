@@ -37,27 +37,18 @@ Obsidian tag: #approved -> #published  |  SQLite: published  |  Limpeza de asset
 Todas as composições seguem estritamente a skill [.agents/skills/cinematic_engine_2.5d.md](file:///C:/Sens/Projects/ContentAITech/.agents/skills/cinematic_engine_2.5d.md):
 
 1. **Palco 3D (`perspective: 1000px` + `preserve-3d`):**
-   * O palco central em `MainComposition.tsx` roda dentro de `<CameraProvider>` com `perspective: 1000px`, `perspectiveOrigin: '50% 45%'` e `transformStyle: 'preserve-3d'`.
-   * HUD superior e legendas inferiores (`<KineticCaption />`) permanecem em *screen space* (fora da câmera) para manter legibilidade total.
+   * O palco central em `MainComposition.tsx` roda dentro de `<CameraProvider>` (`<DynamicCamera>`) com `perspective: 1000px`, `perspectiveOrigin: '50% 45%'` e `transformStyle: 'preserve-3d'`.
+   * HUD superior e barra inferior permanecem em *screen space*, enquanto o vídeo abre no frame 0 *in media res* (zoom-out rápido, zero tela preta).
 2. **Câmera Dinâmica (`CameraProvider.tsx`):**
-   * Animações exclusivamente baseadas em `spring()` (`damping: 26, stiffness: 60, mass: 1`), reiniciadas a cada transição de cena do `storyboard`, somadas a um micro-drift orgânico contínuo (`rotateY = sin(frame / 45) * 1.5°`):
-     | `camera_action` | Movimento aplicado ao palco 3D |
-     | :--- | :--- |
-     | `zoom_in` | `scale` `1 -> 1.18`, `translateZ` `0 -> 120px` |
-     | `zoom_out` | `scale` `1.18 -> 1`, `translateZ` `120px -> 0` |
-     | `pan_right` | `translateX` `+140px -> -140px` |
-     | `pan_left` | `translateX` `-140px -> +140px` |
-     | `dolly_in` | `translateZ` `0 -> 220px`, `rotateX` `6deg -> 0deg` |
-     | `static` | Neutro (mantém apenas micro-drift) |
-3. **Efeitos Parallax Compensados (`ParallaxContainer.tsx` + `ParallaxLayers.tsx`):**
-   * Cada camada recebe uma profundidade `translateZ(d)` com compensação automática `scale((1000 - d) / 1000)` e leve contra-pan proporcional ao deslocamento da câmera:
-     * `-600px`: `<NeonGrid />` (piso em perspectiva `rotateX(72deg)` com scroll contínuo).
-     * `-250px`: `<FloatingGlyphs />` (partículas técnicas `{ }`, `</>`, `$_`, `AI`, `MCP`, `=>`, `npm` posicionadas via `random(seed)` determinístico).
-     * `0px`: `<AssetLayer />` (`TerminalWindow`, `CodeBlock`, `BrowserPreview` ou variação destacada de `FloatingGlyphs`).
-     * `+180px`: `<KineticText3D />` em primeiro plano.
-4. **Tipografia Cinética 3D (`KineticText3D.tsx`):**
-   * Entrada por palavra com *Bounce-in* (`spring` com stagger de `3` frames) saindo de `translateZ(-300px) rotateX(35deg)` até `0`.
-   * Color-coding automático em `#50FA7B` (verde) e `#FF79C6` (rosa) com glow para `highlight_keywords`, além de extrusão 3D falsa via `text-shadow` empilhado.
+   * **Zero Frames Estáticos:** drifting contínuo (`1.0 -> 1.05` a cada 10s + pan suave + sway em `rotateY`).
+   * **Reatividade por Cena e Palavra (`camera_events`):** snaps via `spring()` para `zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `dolly_in`, `shake` e `static`, com foco por `camera_target` (`center`, `character`, `monitor`).
+   * **Tremor Automático (`shake`):** dispara quando o locutor pronuncia palavras de impacto negativo (`erro`, `lixo`, `gargalo`, `caro`, etc.).
+3. **Camadas Parallax (`Z: -500px`, `0px`, `+200..+320px`) & Componentes 2.5D:**
+   * **Background (`-500px`):** `<BackgroundScenery />` com 3 cenários (`cyber_office`, `server_room`, `pixel_sky`) alternados via *Flash Cuts*.
+   * **Midground (`0px`):** `<WorkspaceMidground />` (mesa, luminária com glow e monitor 3D) exibindo `TerminalWindow`, `CodeBlock` ou `BrowserPreview`.
+   * **Foreground (`+200px` a `+320px`):** `<PixelCharacter />` (avatar pixel art com boca sincronizada ao áudio e poses `idle`/`talking`/`pointing`), `<FloatingUI />` (`floating_ui_chat`, `ui_notification`, `floating_icon`), `<VFX />` (`GlitchOverlay`, `PixelWipe`, `GlowParticles`) e `<KineticText3D />`.
+4. **Legendas Dinâmicas (`KineticCaption.tsx` — Word-by-Word Bouncing):**
+   * Clusters de até 4 palavras com *overshoot bounce* de `150%` via `spring()`, posicionamento orgânico (`-2deg` a `+2deg`, variação Y) e color-coding semântico (vermelho/laranja para dores, verde/cyan para soluções, branco para conexão).
 
 ---
 
@@ -73,7 +64,7 @@ Os coletores priorizam conteúdo de alto impacto e amplo interesse (substituindo
 
 ## LLM como Diretor de Storyboard (`GROQ_SYSTEM_PROMPT`)
 
-* **Prompt externalizado no `.env`:** o `SYSTEM_PROMPT` não fica mais no código-fonte (`llm.ts`). Ele é carregado obrigatoriamente de `GROQ_SYSTEM_PROMPT` no `.env` (suporte nativo a múltiplas linhas com crases `` `...` `` no `dotenv`), permitindo iterar direção editorial e schema sem recompilar.
+* **Prompt e Catálogo Completo da Engine:** o `GROQ_SYSTEM_PROMPT` vem do `.env` (persona viral TikTok/Reels), e `src/orchestration/llm.ts` anexa automaticamente `ENGINE_COMPONENT_CATALOG` (`src/orchestration/engine_catalog.ts`) com todos os componentes 2.5D (`BackgroundScenery`, `WorkspaceMidground`, `PixelCharacter`, `FloatingUI`, `VFX`, `CameraProvider`, `KineticCaption`) para o LLM dirigir a cena completa.
 * **Schema JSON do Storyboard 2.5D:**
   ```json
   {
@@ -148,7 +139,8 @@ ContentAITech/
 │   │   ├── hackernews.ts                    # Coleta Algolia HN filtrada por alto impacto
 │   │   └── index.ts                         # Runner runIngestion()
 │   ├── orchestration/
-│   │   ├── llm.ts                           # Storyboard via Groq + GROQ_SYSTEM_PROMPT (.env)
+│   │   ├── llm.ts                           # Storyboard via Groq + GROQ_SYSTEM_PROMPT (.env) + catálogo 2.5D
+│   │   ├── engine_catalog.ts                # Catálogo dos componentes 2.5D enviado ao LLM
 │   │   ├── obsidian.ts                      # Leitura/escrita local ou Obsidian REST API
 │   │   ├── tts_dispatcher.ts                # ENV=development -> local_tts.py | prod -> ElevenLabs
 │   │   ├── elevenlabs.ts                    # TTS oficial com character_level_timestamps
@@ -158,7 +150,7 @@ ContentAITech/
 │   │   └── index.ts                         # Runner runOrchestrationOnce()
 │   ├── remotion/
 │   │   ├── components/                      # TerminalWindow, CodeBlock, BrowserPreview, KineticCaption
-│   │   ├── engine/                          # CameraProvider, ParallaxContainer, KineticText3D, ParallaxLayers
+│   │   ├── engine/                          # CameraProvider, BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, ParallaxContainer, KineticText3D, ParallaxLayers
 │   │   ├── MainComposition.tsx              # Composição 2.5D (1080x1920, 30fps)
 │   │   ├── Root.tsx                         # Registro MainComposition + calculateMetadata
 │   │   ├── styles.css                       # Fira Code + paleta Zinc/Dracula

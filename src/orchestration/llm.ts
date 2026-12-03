@@ -2,13 +2,22 @@ import Groq from 'groq-sdk';
 import { env, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
 import type {
+  BackgroundScene,
   CameraAction,
+  CameraEvent,
+  CameraTarget,
+  CharacterPose,
   ContentItem,
+  HighlightWord,
   LegacyVisualCommand,
   ParallaxAsset,
+  SfxCue,
   StoryboardScene,
+  VfxType,
   VideoScript,
+  VisualEvent,
 } from '../types';
+import { ENGINE_COMPONENT_CATALOG } from './engine_catalog';
 
 const VALID_CAMERA_ACTIONS: ReadonlySet<CameraAction> = new Set([
   'zoom_in',
@@ -16,36 +25,73 @@ const VALID_CAMERA_ACTIONS: ReadonlySet<CameraAction> = new Set([
   'pan_left',
   'pan_right',
   'dolly_in',
+  'shake',
   'static',
 ]);
 
+const VALID_CAMERA_TARGETS: ReadonlySet<CameraTarget> = new Set([
+  'center',
+  'character',
+  'monitor',
+]);
+
+const VALID_BACKGROUNDS: ReadonlySet<BackgroundScene> = new Set([
+  'cyber_office',
+  'server_room',
+  'pixel_sky',
+]);
+
+const VALID_POSES: ReadonlySet<CharacterPose> = new Set(['idle', 'talking', 'pointing']);
+
+const VALID_VFX: ReadonlySet<VfxType> = new Set([
+  'none',
+  'glitch',
+  'pixel_wipe',
+  'glow_particles',
+]);
+
 const VALID_PARALLAX_ASSETS: ReadonlySet<ParallaxAsset> = new Set([
+  'cyber_office',
+  'server_room',
+  'pixel_sky',
   'neon_grid',
   'terminal_window',
   'code_snippet',
   'browser_screenshot',
+  'floating_ui_chat',
+  'ui_notification',
+  'floating_icon',
   'floating_icons',
 ]);
 
 const LEGACY_CAMERA_CYCLE: readonly CameraAction[] = [
-  'zoom_in',
-  'pan_right',
   'zoom_out',
+  'pan_right',
+  'zoom_in',
   'pan_left',
 ];
 
-function coerceCameraAction(value: unknown): CameraAction {
+function coerceEnum<T extends string>(
+  value: unknown,
+  allowed: ReadonlySet<T>,
+  fallback: T,
+): T {
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return VALID_CAMERA_ACTIONS.has(normalized as CameraAction)
-    ? (normalized as CameraAction)
-    : 'zoom_in';
+  return allowed.has(normalized as T) ? (normalized as T) : fallback;
 }
 
-function coerceParallaxAsset(value: unknown): ParallaxAsset {
-  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return VALID_PARALLAX_ASSETS.has(normalized as ParallaxAsset)
-    ? (normalized as ParallaxAsset)
-    : 'neon_grid';
+function splitAudioScript(audioScript: string): { hook: string; body: string } {
+  const clean = audioScript.trim();
+  const sentenceMatch = clean.match(/^([^.!?]+[.!?])\s+([\s\S]+)$/);
+  if (sentenceMatch) {
+    return { hook: sentenceMatch[1].trim(), body: sentenceMatch[2].trim() };
+  }
+  const words = clean.split(/\s+/).filter(Boolean);
+  const splitIdx = Math.min(12, Math.max(4, Math.floor(words.length / 4)));
+  return {
+    hook: words.slice(0, splitIdx).join(' '),
+    body: words.slice(splitIdx).join(' ') || clean,
+  };
 }
 
 function mapLegacyVisualCommands(
@@ -66,12 +112,85 @@ function mapLegacyVisualCommands(
 
     return {
       camera_action: LEGACY_CAMERA_CYCLE[idx % LEGACY_CAMERA_CYCLE.length],
+      camera_target: 'monitor',
       '3d_text_overlay': highlightKeywords[0] ?? fallbackTitle,
       parallax_asset: parallaxAsset,
       asset_content: typeof cmd.text_content === 'string' ? cmd.text_content.trim() : '',
+      background_scene: idx % 2 === 0 ? 'cyber_office' : 'server_room',
+      character_pose: 'talking',
+      vfx: idx > 0 ? 'glitch' : 'glow_particles',
       highlight_keywords: highlightKeywords,
     };
   });
+}
+
+function parseOptionalHighlightWords(raw: unknown): HighlightWord[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item) => ({
+      word: typeof item.word === 'string' ? item.word.trim() : '',
+      color: typeof item.color === 'string' ? item.color.trim() : '#50FA7B',
+    }))
+    .filter((item) => item.word.length > 0);
+  return list.length > 0 ? list : undefined;
+}
+
+function parseOptionalCameraEvents(raw: unknown): CameraEvent[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item) => ({
+      trigger_word_index: Number(item.trigger_word_index),
+      action: coerceEnum(item.action, VALID_CAMERA_ACTIONS, 'zoom_in'),
+      target: item.target
+        ? coerceEnum(item.target, VALID_CAMERA_TARGETS, 'center')
+        : undefined,
+    }))
+    .filter((item) => Number.isInteger(item.trigger_word_index) && item.trigger_word_index >= 0);
+  return list.length > 0 ? list : undefined;
+}
+
+function parseOptionalVisualEvents(raw: unknown): VisualEvent[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const allowedComponents = new Set(['floating_icon', 'ui_notification', 'floating_ui_chat']);
+  const list = raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item): VisualEvent | null => {
+      const idx = Number(item.trigger_word_index);
+      const comp = typeof item.component === 'string' ? item.component.trim() : '';
+      if (!Number.isInteger(idx) || idx < 0 || !allowedComponents.has(comp)) {
+        return null;
+      }
+      return {
+        trigger_word_index: idx,
+        component: comp as VisualEvent['component'],
+        asset: typeof item.asset === 'string' ? item.asset.trim() : undefined,
+        text: typeof item.text === 'string' ? item.text.trim() : undefined,
+      };
+    })
+    .filter((item): item is VisualEvent => item !== null);
+  return list.length > 0 ? list : undefined;
+}
+
+function parseOptionalSfxCues(raw: unknown): SfxCue[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const allowedSfx = new Set(['whoosh', 'pop', 'keyboard']);
+  const list = raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item): SfxCue | null => {
+      const idx = Number(item.trigger_word_index);
+      const sfx = typeof item.sfx === 'string' ? item.sfx.trim() : '';
+      if (!Number.isInteger(idx) || idx < 0 || !allowedSfx.has(sfx)) {
+        return null;
+      }
+      return {
+        trigger_word_index: idx,
+        sfx: sfx as SfxCue['sfx'],
+      };
+    })
+    .filter((item): item is SfxCue => item !== null);
+  return list.length > 0 ? list : undefined;
 }
 
 export function validateVideoScript(raw: unknown): VideoScript {
@@ -81,8 +200,14 @@ export function validateVideoScript(raw: unknown): VideoScript {
   const obj = raw as Record<string, unknown>;
 
   const title = typeof obj.title === 'string' ? obj.title.trim() : '';
-  const hookAudio = typeof obj.hook_audio === 'string' ? obj.hook_audio.trim() : '';
-  const bodyAudio = typeof obj.body_audio === 'string' ? obj.body_audio.trim() : '';
+  let hookAudio = typeof obj.hook_audio === 'string' ? obj.hook_audio.trim() : '';
+  let bodyAudio = typeof obj.body_audio === 'string' ? obj.body_audio.trim() : '';
+
+  if ((!hookAudio || !bodyAudio) && typeof obj.audio_script === 'string' && obj.audio_script.trim()) {
+    const split = splitAudioScript(obj.audio_script);
+    hookAudio = hookAudio || split.hook;
+    bodyAudio = bodyAudio || split.body;
+  }
 
   if (!title || !hookAudio || !bodyAudio) {
     throw new Error('Roteiro JSON inválido: title, hook_audio e body_audio são obrigatórios.');
@@ -113,13 +238,24 @@ export function validateVideoScript(raw: unknown): VideoScript {
         ? s.highlight_keywords.filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
         : [];
 
-      return {
-        camera_action: coerceCameraAction(s.camera_action),
+      const scene: StoryboardScene = {
+        camera_action: coerceEnum(s.camera_action, VALID_CAMERA_ACTIONS, idx === 0 ? 'zoom_out' : 'zoom_in'),
+        camera_target: s.camera_target
+          ? coerceEnum(s.camera_target, VALID_CAMERA_TARGETS, 'center')
+          : 'center',
         '3d_text_overlay': overlay,
-        parallax_asset: coerceParallaxAsset(s.parallax_asset),
+        parallax_asset: coerceEnum(s.parallax_asset, VALID_PARALLAX_ASSETS, 'terminal_window'),
         asset_content: typeof s.asset_content === 'string' ? s.asset_content.trim() : '',
+        background_scene: s.background_scene
+          ? coerceEnum(s.background_scene, VALID_BACKGROUNDS, 'cyber_office')
+          : undefined,
+        character_pose: s.character_pose
+          ? coerceEnum(s.character_pose, VALID_POSES, 'talking')
+          : undefined,
+        vfx: s.vfx ? coerceEnum(s.vfx, VALID_VFX, 'none') : undefined,
         highlight_keywords: highlightKeywords,
       };
+      return scene;
     });
   } else if (Array.isArray(obj.visual_commands) && obj.visual_commands.length > 0) {
     storyboard = mapLegacyVisualCommands(obj.visual_commands, title);
@@ -132,6 +268,10 @@ export function validateVideoScript(raw: unknown): VideoScript {
     hook_audio: hookAudio,
     body_audio: bodyAudio,
     storyboard,
+    highlight_words: parseOptionalHighlightWords(obj.highlight_words),
+    camera_events: parseOptionalCameraEvents(obj.camera_events),
+    visual_events: parseOptionalVisualEvents(obj.visual_events),
+    sfx_cues: parseOptionalSfxCues(obj.sfx_cues),
   };
 }
 
@@ -156,7 +296,9 @@ export function extractFailedGeneration(err: unknown): string | undefined {
 
 export async function generateVideoScript(item: ContentItem): Promise<VideoScript> {
   const apiKey = requireEnv('GROQ_API_KEY');
-  const systemPrompt = requireEnv('GROQ_SYSTEM_PROMPT');
+  const envPrompt = requireEnv('GROQ_SYSTEM_PROMPT');
+  const systemPrompt = `${envPrompt}\n\n${ENGINE_COMPONENT_CATALOG}`;
+
   const groq = new Groq({
     apiKey,
     timeout: env.GROQ_TIMEOUT_MS,
@@ -168,7 +310,7 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
     `Título: ${item.title}`,
     `URL: ${item.url}`,
     `Dados brutos:\n${item.raw_text}`,
-    'Gere o storyboard 2.5D em JSON seguindo exatamente o schema do sistema.',
+    'Construa o JSON de Storyboard 2.5D escolhendo os melhores componentes do catálogo da engine.',
   ].join('\n\n');
 
   try {

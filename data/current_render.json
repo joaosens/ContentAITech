@@ -1,45 +1,500 @@
 {
-  "contentId": 1,
-  "sourceUrl": "https://news.ycombinator.com",
+  "contentId": 4,
+  "sourceUrl": "https://deepmind.google/models/gemma/cellgemma/",
+  "obsidianPath": "SensLabs/Vault/2026-12-03-cellgemma-ia-que-acelera-terapias-contra-o-cancer.md",
   "script": {
-    "title": "Stack Open Source Grátis Para Vibecoders",
-    "hook_audio": "Você ainda paga caro em ferramentas de nuvem que já têm clone open source grátis?",
-    "body_audio": "Em segundos você sobe banco de dados local com Supabase, gera narração com voz neural gratuita e automatiza seu projeto inteiro sem estourar o cartão. Menos mensalidade, mais código no ar hoje.",
+    "title": "CellGemma: IA que acelera terapias contra o câncer",
+    "hook_audio": "Descubra como a IA está encurtando a corrida contra o câncer!",
+    "body_audio": "CellGemma é um modelo de IA que aprende a partir de milhões de células em poucos minutos. Antes, esse tipo de análise levava semanas e custava milhares de dólares em laboratórios. Agora, pesquisadores podem testar hipóteses em horas, reduzindo custos e acelerando a descoberta de novos fármacos. Você pode integrar o modelo ao seu pipeline de ciência de dados usando a API pública e começar a gerar previsões de eficácia imediatamente. Menos tempo esperando, mais tempo inovando.",
     "storyboard": [
       {
-        "camera_action": "dolly_in",
-        "3d_text_overlay": "Pare de pagar SaaS",
-        "parallax_asset": "floating_icons",
+        "camera_action": "zoom_in",
+        "3d_text_overlay": "CellGemma acelera terapia",
+        "parallax_asset": "neon_grid",
         "asset_content": "",
-        "highlight_keywords": ["Pare", "SaaS"]
+        "highlight_keywords": [
+          "CellGemma",
+          "acelera"
+        ]
       },
       {
         "camera_action": "pan_right",
-        "3d_text_overlay": "Supabase grátis local",
+        "3d_text_overlay": "Treina em minutos",
         "parallax_asset": "terminal_window",
-        "asset_content": "$ npx supabase start\n[ok] Studio: http://127.0.0.1:54323\n[ok] Stack pronta sem fatura",
-        "highlight_keywords": ["Supabase", "local"]
+        "asset_content": "python train_cellgemma.py",
+        "highlight_keywords": [
+          "Treina",
+          "minutos"
+        ]
       },
       {
-        "camera_action": "zoom_in",
-        "3d_text_overlay": "Voz IA sem custo",
+        "camera_action": "dolly_in",
+        "3d_text_overlay": "Custo reduzido",
         "parallax_asset": "code_snippet",
-        "asset_content": "const audio = await tts.speak({\n  voice: 'pt-BR-AntonioNeural',\n  cost: 0\n});",
-        "highlight_keywords": ["Voz", "custo"]
+        "asset_content": "model = CellGemma()\nmodel.predict(data)",
+        "highlight_keywords": [
+          "Custo",
+          "reduzido"
+        ]
       },
       {
-        "camera_action": "zoom_out",
-        "3d_text_overlay": "Open source vence",
+        "camera_action": "static",
+        "3d_text_overlay": "Acesse agora",
         "parallax_asset": "browser_screenshot",
-        "asset_content": "https://news.ycombinator.com",
-        "highlight_keywords": ["Open", "vence"]
+        "asset_content": "https://deepmind.google/models/gemma/cellgemma/",
+        "highlight_keywords": [
+          "Acesse",
+          "agora"
+        ]
       }
     ]
   },
   "audioFile": "audio.mp3",
   "timingsFile": "timings.json",
   "screenshotFile": "screenshot.png",
-  "hasAudio": false,
-  "hasScreenshot": false,
-  "durationSec": 12
+  "hasAudio": true,
+  "hasScreenshot": true,
+  "durationSec": 38.256,
+  "words": [
+    {
+      "word": "Descubra",
+      "startSec": 0.1,
+      "endSec": 0.725
+    },
+    {
+      "word": "como",
+      "startSec": 0.738,
+      "endSec": 0.938
+    },
+    {
+      "word": "a",
+      "startSec": 0.95,
+      "endSec": 0.975
+    },
+    {
+      "word": "IA",
+      "startSec": 0.988,
+      "endSec": 2.25
+    },
+    {
+      "word": "está",
+      "startSec": 2.263,
+      "endSec": 2.45
+    },
+    {
+      "word": "encurtando",
+      "startSec": 2.462,
+      "endSec": 2.987
+    },
+    {
+      "word": "a",
+      "startSec": 3,
+      "endSec": 3.038
+    },
+    {
+      "word": "corrida",
+      "startSec": 3.05,
+      "endSec": 3.475
+    },
+    {
+      "word": "contra",
+      "startSec": 3.487,
+      "endSec": 3.825
+    },
+    {
+      "word": "o",
+      "startSec": 3.837,
+      "endSec": 3.862
+    },
+    {
+      "word": "câncer",
+      "startSec": 3.875,
+      "endSec": 4.338
+    },
+    {
+      "word": "CellGemma",
+      "startSec": 5.2,
+      "endSec": 5.888
+    },
+    {
+      "word": "é",
+      "startSec": 5.9,
+      "endSec": 5.938
+    },
+    {
+      "word": "um",
+      "startSec": 5.95,
+      "endSec": 6.025
+    },
+    {
+      "word": "modelo",
+      "startSec": 6.037,
+      "endSec": 6.487
+    },
+    {
+      "word": "de",
+      "startSec": 6.5,
+      "endSec": 6.6
+    },
+    {
+      "word": "IA",
+      "startSec": 6.612,
+      "endSec": 7.85
+    },
+    {
+      "word": "que",
+      "startSec": 7.862,
+      "endSec": 7.987
+    },
+    {
+      "word": "aprende",
+      "startSec": 8,
+      "endSec": 8.387
+    },
+    {
+      "word": "a",
+      "startSec": 8.4,
+      "endSec": 8.438
+    },
+    {
+      "word": "partir",
+      "startSec": 8.45,
+      "endSec": 8.825
+    },
+    {
+      "word": "de",
+      "startSec": 8.838,
+      "endSec": 8.95
+    },
+    {
+      "word": "milhões",
+      "startSec": 8.963,
+      "endSec": 9.375
+    },
+    {
+      "word": "de",
+      "startSec": 9.387,
+      "endSec": 9.488
+    },
+    {
+      "word": "células",
+      "startSec": 9.5,
+      "endSec": 9.938
+    },
+    {
+      "word": "em",
+      "startSec": 9.95,
+      "endSec": 10.137
+    },
+    {
+      "word": "poucos",
+      "startSec": 10.15,
+      "endSec": 10.512
+    },
+    {
+      "word": "minutos",
+      "startSec": 10.525,
+      "endSec": 11.1
+    },
+    {
+      "word": "Antes",
+      "startSec": 11.963,
+      "endSec": 12.45
+    },
+    {
+      "word": "esse",
+      "startSec": 12.713,
+      "endSec": 12.938
+    },
+    {
+      "word": "tipo",
+      "startSec": 12.95,
+      "endSec": 13.225
+    },
+    {
+      "word": "de",
+      "startSec": 13.238,
+      "endSec": 13.312
+    },
+    {
+      "word": "análise",
+      "startSec": 13.325,
+      "endSec": 13.775
+    },
+    {
+      "word": "levava",
+      "startSec": 13.787,
+      "endSec": 14.162
+    },
+    {
+      "word": "semanas",
+      "startSec": 14.175,
+      "endSec": 14.675
+    },
+    {
+      "word": "e",
+      "startSec": 14.688,
+      "endSec": 14.825
+    },
+    {
+      "word": "custava",
+      "startSec": 14.838,
+      "endSec": 15.275
+    },
+    {
+      "word": "milhares",
+      "startSec": 15.287,
+      "endSec": 15.738
+    },
+    {
+      "word": "de",
+      "startSec": 15.75,
+      "endSec": 15.85
+    },
+    {
+      "word": "dólares",
+      "startSec": 15.863,
+      "endSec": 16.25
+    },
+    {
+      "word": "em",
+      "startSec": 16.262,
+      "endSec": 16.4
+    },
+    {
+      "word": "laboratórios",
+      "startSec": 16.413,
+      "endSec": 17.337
+    },
+    {
+      "word": "Agora",
+      "startSec": 18.2,
+      "endSec": 18.712
+    },
+    {
+      "word": "pesquisadores",
+      "startSec": 18.925,
+      "endSec": 19.762
+    },
+    {
+      "word": "podem",
+      "startSec": 19.775,
+      "endSec": 20.05
+    },
+    {
+      "word": "testar",
+      "startSec": 20.062,
+      "endSec": 20.4
+    },
+    {
+      "word": "hipóteses",
+      "startSec": 20.413,
+      "endSec": 20.9
+    },
+    {
+      "word": "em",
+      "startSec": 20.913,
+      "endSec": 21.1
+    },
+    {
+      "word": "horas",
+      "startSec": 21.113,
+      "endSec": 21.5
+    },
+    {
+      "word": "reduzindo",
+      "startSec": 21.725,
+      "endSec": 22.3
+    },
+    {
+      "word": "custos",
+      "startSec": 22.312,
+      "endSec": 22.688
+    },
+    {
+      "word": "e",
+      "startSec": 22.7,
+      "endSec": 22.8
+    },
+    {
+      "word": "acelerando",
+      "startSec": 22.812,
+      "endSec": 23.312
+    },
+    {
+      "word": "a",
+      "startSec": 23.325,
+      "endSec": 23.375
+    },
+    {
+      "word": "descoberta",
+      "startSec": 23.387,
+      "endSec": 24.062
+    },
+    {
+      "word": "de",
+      "startSec": 24.075,
+      "endSec": 24.175
+    },
+    {
+      "word": "novos",
+      "startSec": 24.188,
+      "endSec": 24.575
+    },
+    {
+      "word": "fármacos",
+      "startSec": 24.587,
+      "endSec": 25.225
+    },
+    {
+      "word": "Você",
+      "startSec": 26.087,
+      "endSec": 26.4
+    },
+    {
+      "word": "pode",
+      "startSec": 26.413,
+      "endSec": 26.663
+    },
+    {
+      "word": "integrar",
+      "startSec": 26.675,
+      "endSec": 27.1
+    },
+    {
+      "word": "o",
+      "startSec": 27.113,
+      "endSec": 27.15
+    },
+    {
+      "word": "modelo",
+      "startSec": 27.163,
+      "endSec": 27.587
+    },
+    {
+      "word": "ao",
+      "startSec": 27.6,
+      "endSec": 27.675
+    },
+    {
+      "word": "seu",
+      "startSec": 27.688,
+      "endSec": 27.85
+    },
+    {
+      "word": "pipeline",
+      "startSec": 27.863,
+      "endSec": 28.512
+    },
+    {
+      "word": "de",
+      "startSec": 28.525,
+      "endSec": 28.65
+    },
+    {
+      "word": "ciência",
+      "startSec": 28.663,
+      "endSec": 29.163
+    },
+    {
+      "word": "de",
+      "startSec": 29.175,
+      "endSec": 29.275
+    },
+    {
+      "word": "dados",
+      "startSec": 29.288,
+      "endSec": 29.613
+    },
+    {
+      "word": "usando",
+      "startSec": 29.625,
+      "endSec": 29.988
+    },
+    {
+      "word": "a",
+      "startSec": 30,
+      "endSec": 30.038
+    },
+    {
+      "word": "API",
+      "startSec": 30.05,
+      "endSec": 30.363
+    },
+    {
+      "word": "pública",
+      "startSec": 30.375,
+      "endSec": 30.825
+    },
+    {
+      "word": "e",
+      "startSec": 30.837,
+      "endSec": 30.913
+    },
+    {
+      "word": "começar",
+      "startSec": 30.925,
+      "endSec": 31.413
+    },
+    {
+      "word": "a",
+      "startSec": 31.425,
+      "endSec": 31.462
+    },
+    {
+      "word": "gerar",
+      "startSec": 31.475,
+      "endSec": 31.762
+    },
+    {
+      "word": "previsões",
+      "startSec": 31.775,
+      "endSec": 32.35
+    },
+    {
+      "word": "de",
+      "startSec": 32.362,
+      "endSec": 32.425
+    },
+    {
+      "word": "eficácia",
+      "startSec": 32.438,
+      "endSec": 33.013
+    },
+    {
+      "word": "imediatamente",
+      "startSec": 33.025,
+      "endSec": 33.825
+    },
+    {
+      "word": "Menos",
+      "startSec": 34.688,
+      "endSec": 35.112
+    },
+    {
+      "word": "tempo",
+      "startSec": 35.125,
+      "endSec": 35.375
+    },
+    {
+      "word": "esperando",
+      "startSec": 35.388,
+      "endSec": 35.925
+    },
+    {
+      "word": "mais",
+      "startSec": 36.188,
+      "endSec": 36.5
+    },
+    {
+      "word": "tempo",
+      "startSec": 36.513,
+      "endSec": 36.812
+    },
+    {
+      "word": "inovando",
+      "startSec": 36.825,
+      "endSec": 37.375
+    }
+  ]
 }

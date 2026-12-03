@@ -1,40 +1,122 @@
-# Agent Skill: Cinematic Engine 2.5D
-**Objective:** Padronizar todas as composições Remotion da Sens Labs com profundidade espacial real (2.5D), câmera dinâmica via `spring()`, camadas parallax compensadas e tipografia cinética brutalista voltada à retenção máxima.
+# ENGINE.md - Motor Cinético e Imersivo (Sens Labs)
 
-## Instructions
+## 1. Filosofia de Design e Retenção
+O estilo "Developer Brutalism" estático foi descontinuado. A nova diretriz visual é o **2.5D Cinematic Tech**. O objetivo é transformar conteúdo tech/vibecoding em uma experiência de alta dopamina, acessível a qualquer público.
 
-- **Palco 3D Obrigatório (`perspective: 1000px`):**
-  - Toda cena do palco visual deve ser renderizada dentro de um container raiz com `perspective: 1000px` e `perspectiveOrigin: '50% 45%'`.
-  - O palco interno animado pela câmera e todos os containers de cena devem declarar `transformStyle: 'preserve-3d'`. É proibido empilhar a cena principal em 2D plano.
+**Pilares Absolutos:**
+1. **Zero Frames Estáticos:** A câmera ou os elementos devem estar sempre em micromovimento (Drifting).
+2. **Profundidade (Parallax 3D):** O vídeo não é um "canvas plano". É um palco teatral com Fundo (Background), Meio (Midground) e Frente (Foreground).
+3. **Tipografia Cinética como Ator Principal:** O texto não fica no rodapé. Ele salta na tela, tem física (bounce) e reage ao áudio e à profundidade.
+4. **Conteúdo Curado (Não Scraping Cego):** Foco em Open Source, dicas de Vibecoding e utilitários de alto impacto. Sem jargões corporativos pesados.
 
-- **Camadas de Profundidade (`transform: translateZ()`):**
-  - **Background (`-600px`):** `NeonGrid` em perspectiva no piso com movimento contínuo.
-  - **Far (`-250px`):** `FloatingGlyphs` / partículas técnicas determinísticas em baixa opacidade.
-  - **Mid (`0px`):** `AssetLayer` (`TerminalWindow`, `CodeBlock`, `BrowserPreview` ou variação de ícones).
-  - **Front (`+180px`):** `KineticText3D` com a headline da cena em destaque.
-  - HUD superior e legendas inferiores (`KineticCaption`) ficam **fora** da câmera (screen space) para manter 100% de legibilidade.
+---
 
-- **Compensação de Parallax:**
-  - Toda camada dentro de `<ParallaxContainer depth={d}>` aplica `translateZ(${d}px) scale(${(1000 - d) / 1000})` para preservar a escala aparente na posição neutra enquanto gera paralaxe verdadeira quando a câmera translada ou rotaciona.
+## 2. Core Engine: Câmera Dinâmica (Panoramismo e Zoom)
 
-- **Câmera Dinâmica (somente `spring()`):**
-  - Proibido usar tweens lineares para movimento de câmera. Use `spring({ frame: frame - scene.from, fps, config: { damping: 26, stiffness: 60, mass: 1 } })` reiniciado a cada cena do storyboard.
-  - Ações suportadas:
-    - `zoom_in`: `scale` `1 -> 1.18`, `z` `0 -> 120`
-    - `zoom_out`: `scale` `1.18 -> 1`, `z` `120 -> 0`
-    - `pan_right`: `x` `+140 -> -140`
-    - `pan_left`: `x` `-140 -> +140`
-    - `dolly_in`: `z` `0 -> 220`, `rotateX` `6deg -> 0deg`
-    - `static`: transformações neutras (mantendo apenas micro-drift)
-  - Aplique micro-drift orgânico contínuo (`rotateY = Math.sin(frame / 45) * 1.5` deg) em todas as cenas para evitar quadros estáticos.
+Para criar a ilusão de 3D, o Remotion utilizará um `<CameraProvider>` que manipula a escala e a translação do container principal usando `perspective`.
 
-- **Tipografia Cinética 3D (Bounce-in + Color-coding):**
-  - Cada palavra entra com stagger de `3` frames usando `spring({ damping: 9, stiffness: 180, mass: 0.6 })`, animando de `translateZ(-300px) rotateX(35deg)` até `0`.
-  - Palavras presentes em `highlight_keywords` alternam entre `#50FA7B` (verde) e `#FF79C6` (rosa) com `textShadow` glow (`0 0 24px <cor>`). Palavras comuns usam `#F8F8F2`.
-  - Extrusão 3D falsa via `text-shadow` empilhado (offsets `1px..6px` em `#1E1F29` / `#282A36`).
+### Regras de Movimento (`<DynamicCamera />`)
+*   **Drifting Contínuo:** Um movimento de `Pan` (X/Y) e `Zoom` (Z) imperceptível (ex: escala de 1.0 para 1.05 ao longo de 10 segundos) aplicado via `interpolate` nos frames. O usuário nunca pode sentir que o vídeo parou.
+*   **Snap Zoom In/Out (Reativo):** 
+    *   *Zoom In:* Acionado bruscamente (duração de 5 a 10 frames com curva `spring`) quando o locutor fala um conceito-chave, focando no rosto do personagem ou no elemento da tela.
+    *   *Zoom Out:* Retorno suave para o panorama completo para reestabelecer o contexto (ex: mostrar a mesa inteira).
+*   **Shake (Tremor):** Efeito de tremor leve no eixo X/Y aplicado quando palavras de impacto negativo ("Erro", "Lixo", "Gargalo") são ditas.
 
-- **Transições, Estética, Determinismo e Performance:**
-  - Cada cena faz fade-in de `opacity: 0 -> 1` nos primeiros `8` frames junto ao reinício da mola da câmera.
-  - Paleta estrita **Developer Brutalism**: `#18181B` (Zinc), `#282A36` (Dracula), `#44475A`, `#50FA7B`, `#FF79C6`, `#BD93F9`, fonte `Fira Code`. Proibido emojis ou estética infantil.
-  - Toda aleatoriedade deve usar `random(seed)` do Remotion; nunca use `Math.random()`.
-  - Limite estrito de performance: máximo de `4` camadas parallax por cena e até `24` partículas.
+---
+
+## 3. Layout 2.5D: Construção do Palco (Parallax)
+
+O `<RootComposition />` deve usar CSS puro para criar o efeito de paralaxe espacial. 
+*Propriedade CSS Base:* `perspective: 1000px; transform-style: preserve-3d;`
+
+### Camadas Estritas (Z-Index Espacial):
+1. **Background (Z: -500px):** Cenários imersivos (céu, paredes, estantes de livros em pixel art/low poly). Move-se muito lentamente com o pan da câmera.
+2. **Midground (Z: 0px):** A mesa de trabalho, o monitor, luzes práticas (luminárias com efeito *glow*).
+3. **Foreground (Z: 200px a 500px):** O personagem principal (Avatar Pixel Art), ícones flutuantes e a **Tipografia Cinética**. Movem-se rapidamente em relação ao fundo.
+
+---
+
+## 4. Tipografia Cinética e Legendas Dinâmicas
+
+A legenda (`<KineticCaption />`) abandona o modelo "linha estática" e adota o modelo "Word-by-Word Bouncing".
+
+### Regras de Animação de Texto:
+*   **Aparecimento (Pop-in):** Cada palavra surge no frame exato ditado pelo `timings.json` da ElevenLabs. O tamanho da fonte sofre um pico de 150% (overshoot) e volta a 100% usando a função `spring()` do Remotion (física de elástico).
+*   **Posicionamento Caótico Controlado:** As palavras não nascem em uma linha reta perfeita. Elas têm pequenas variações de ângulo (ex: -2deg a +2deg) e altura (Y) para parecerem orgânicas.
+*   **Destaque de Cores (Color-Coding):**
+    *   *Branco/Cinza:* Palavras de conexão.
+    *   *Laranja/Vermelho:* Dores, problemas, alertas.
+    *   *Verde/Azul Cyan:* Soluções, ferramentas, vitórias.
+*   **Sumisso Rápido:** A tela não pode acumular mais de 3 a 5 palavras simultâneas. Palavras antigas ganham opacidade 0 e scale 0 rapidamente.
+
+---
+
+## 5. Componentes Visuais e Assets
+
+*   **`<PixelCharacter />`:** Sprite sheets em pixel art (idle, talking, pointing). O loop de animação de "fala" é ativado baseado na presença de volume no áudio.
+*   **`<FloatingUI />`:** Telas de chat, blocos de código ou notificações que entram na tela em 3D, rotacionando sutilmente nos eixos X e Y para provar que estão em um ambiente tridimensional.
+*   **`<VFX />`:**
+    *   *Glitch:* Transição rápida com aberração cromática (separação de canais RGB) e faixas de ruído.
+    *   *Wipe Pixelado:* Transição de cena usando blocos de pixels que preenchem a tela.
+    *   *Glow/Particle:* Partículas subindo na tela para preencher espaços vazios e dar vida à luz das telas.
+
+---
+
+## 6. A Nova Estrutura de Orquestração (JSON do LLM)
+
+O LLM agora atua como um verdadeiro **Diretor de Cinema**. O JSON gerado por ele no `src/orchestration/llm.ts` deve comandar não apenas o texto, mas os eventos da Engine.
+
+**Novo Schema Exigido:**
+```json
+{
+  "title": "A Morte dos SaaS Caros",
+  "audio_script": "O texto completo para a ElevenLabs ler fluido sem interrupções.",
+  "camera_events": [
+    {
+      "trigger_word_index": 5,
+      "action": "zoom_in",
+      "target": "character"
+    },
+    {
+      "trigger_word_index": 12,
+      "action": "pan_right",
+      "target": "monitor"
+    }
+  ],
+  "visual_events": [
+    {
+      "trigger_word_index": 5,
+      "component": "floating_icon",
+      "asset": "claude_logo"
+    },
+    {
+      "trigger_word_index": 20,
+      "component": "ui_notification",
+      "text": "Comenta SKILL"
+    }
+  ],
+  "highlight_words": [
+    { "word": "lixo", "color": "#FF4444" },
+    { "word": "Skill", "color": "#50FA7B" }
+  ]
+}
+```
+*Nota: O `trigger_word_index` mapeia o evento visual para a milissegundo exato usando o array de palavras retornado pela ElevenLabs.*
+
+---
+
+## 7. Regras de Transição e Pacing (Ritmo)
+
+*   **Retenção dos 3 Segundos:** O primeiro frame não pode ser escuro. Deve começar no meio de uma ação (in media res), com um "Zoom Out" rápido e a primeira palavra já explodindo na tela.
+*   **Flash Cuts:** Cortes secos sem transição longa. Mudar o cenário (Background) a cada 8-12 segundos para manter o olho do usuário engajado.
+*   **Efeitos Sonoros (SFX):** (Implementação futura no Remotion) O script deve mapear sons de *Whoosh* (pan de câmera), *Pop* (surgimento de palavras chave) e *Keyboard* (digitação).
+
+---
+
+## 8. Variáveis de Ambiente Necessárias (.env)
+
+Para apoiar essa nova flexibilidade, adicione ao sistema:
+
+```env
+GROQ_SYSTEM_PROMPT="Você é um Diretor de Arte e Copywriter focado em viralização no TikTok/Reels. O nicho é 'Vibecoding, ferramentas Open Source e alavancagem'. Sua linguagem é acessível, rápida e instigante. NUNCA use jargões complexos de infraestrutura. Gere o JSON roteirizando movimentos de câmera e texto saltitante."
+```

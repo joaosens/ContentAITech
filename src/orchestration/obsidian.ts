@@ -76,6 +76,7 @@ export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): 
       const lines = [
         `### Cena ${idx + 1} — [${scene.camera_action}] [${scene.parallax_asset}]`,
         `- Texto 3D: ${scene['3d_text_overlay']}`,
+        `- Palco: bg=${scene.background_scene ?? 'auto'} | target=${scene.camera_target ?? 'center'} | pose=${scene.character_pose ?? 'talking'} | vfx=${scene.vfx ?? 'none'}`,
       ];
       if (scene.asset_content) {
         lines.push(`- Asset:\n\`\`\`\n${scene.asset_content}\n\`\`\``);

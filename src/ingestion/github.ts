@@ -1,3 +1,4 @@
+import https from 'node:https';
 import axios from 'axios';
 import { env, isPlaceholder } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
@@ -48,11 +49,13 @@ function buildGitHubHeaders(): Record<string, string> {
   return headers;
 }
 
+const ipv4HttpsAgent = new https.Agent({ family: 4 });
+
 async function fetchRepoReadme(fullName: string, headers: Record<string, string>): Promise<string> {
   try {
     const response = await axios.get<GitHubReadmeResponse>(
       `https://api.github.com/repos/${fullName}/readme`,
-      { headers, timeout: 10000 },
+      { headers, timeout: 15000, httpsAgent: ipv4HttpsAgent },
     );
     if (response.data.content && response.data.encoding === 'base64') {
       const decoded = Buffer.from(response.data.content, 'base64').toString('utf-8');
@@ -91,6 +94,7 @@ export async function fetchGitHubRepos(): Promise<Omit<ContentItem, 'id' | 'crea
             per_page: 10,
           },
           timeout: 15000,
+          httpsAgent: ipv4HttpsAgent,
         },
       );
       for (const item of response.data.items ?? []) {

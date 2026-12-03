@@ -1,3 +1,4 @@
+import https from 'node:https';
 import axios from 'axios';
 import { env } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
@@ -26,6 +27,8 @@ function stripHtml(input: string): string {
     .trim();
 }
 
+const ipv4HttpsAgent = new https.Agent({ family: 4 });
+
 export async function fetchHackerNewsStories(): Promise<Omit<ContentItem, 'id' | 'created_at'>[]> {
   const cutoffEpoch = Math.floor(Date.now() / 1000) - env.HN_LOOKBACK_HOURS * 3600;
 
@@ -39,6 +42,7 @@ export async function fetchHackerNewsStories(): Promise<Omit<ContentItem, 'id' |
           hitsPerPage: 50,
         },
         timeout: 15000,
+        httpsAgent: ipv4HttpsAgent,
       },
     );
 

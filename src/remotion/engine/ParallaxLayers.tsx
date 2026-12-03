@@ -4,6 +4,8 @@ import type { StoryboardScene } from '../../types';
 import { BrowserPreview } from '../components/BrowserPreview';
 import { CodeBlock } from '../components/CodeBlock';
 import { TerminalWindow } from '../components/TerminalWindow';
+import { FloatingUI } from './FloatingUI';
+import { WorkspaceMidground } from './WorkspaceMidground';
 
 export const NeonGrid: React.FC = () => {
   const frame = useCurrentFrame();
@@ -114,20 +116,11 @@ export const AssetLayer: React.FC<AssetLayerProps> = ({
   hasScreenshot,
   durationInFrames,
 }) => {
-  let content: React.ReactNode = null;
+  let monitorScreen: React.ReactNode;
 
   switch (scene.parallax_asset) {
-    case 'terminal_window':
-      content = (
-        <TerminalWindow
-          textContent={scene.asset_content || `$ ${scene['3d_text_overlay']}`}
-          highlightKeywords={scene.highlight_keywords}
-          durationInFrames={durationInFrames}
-        />
-      );
-      break;
     case 'code_snippet':
-      content = (
+      monitorScreen = (
         <CodeBlock
           textContent={scene.asset_content || scene['3d_text_overlay']}
           highlightKeywords={scene.highlight_keywords}
@@ -135,7 +128,7 @@ export const AssetLayer: React.FC<AssetLayerProps> = ({
       );
       break;
     case 'browser_screenshot':
-      content = (
+      monitorScreen = (
         <BrowserPreview
           urlText={
             scene.asset_content && scene.asset_content.startsWith('http')
@@ -148,24 +141,55 @@ export const AssetLayer: React.FC<AssetLayerProps> = ({
         />
       );
       break;
-    case 'floating_icons':
-      content = <FloatingGlyphs prominent />;
-      break;
-    case 'neon_grid':
+    case 'terminal_window':
     default:
-      return null;
+      monitorScreen = (
+        <TerminalWindow
+          textContent={
+            scene.parallax_asset === 'terminal_window'
+              ? scene.asset_content || `$ ${scene['3d_text_overlay']}`
+              : `$ senslabs --scene "${scene['3d_text_overlay']}"\n[ok] Engine 2.5D ativa`
+          }
+          highlightKeywords={scene.highlight_keywords}
+          durationInFrames={durationInFrames}
+        />
+      );
+      break;
   }
 
   return (
     <div
       style={{
-        width: 900,
-        marginTop: 220,
-        transform: 'scale(0.9)',
-        transformOrigin: 'center center',
+        marginTop: 80,
+        transform: 'scale(0.88)',
+        transformOrigin: 'center bottom',
       }}
     >
-      {content}
+      <WorkspaceMidground>{monitorScreen}</WorkspaceMidground>
     </div>
   );
+};
+
+export const ForegroundSceneOverlay: React.FC<{ scene: StoryboardScene }> = ({ scene }) => {
+  if (
+    scene.parallax_asset === 'floating_ui_chat' ||
+    scene.parallax_asset === 'ui_notification' ||
+    scene.parallax_asset === 'floating_icon'
+  ) {
+    return (
+      <div style={{ marginTop: 180 }}>
+        <FloatingUI
+          variant={scene.parallax_asset}
+          content={scene.asset_content || scene['3d_text_overlay']}
+          highlightKeywords={scene.highlight_keywords}
+        />
+      </div>
+    );
+  }
+
+  if (scene.parallax_asset === 'floating_icons') {
+    return <FloatingGlyphs prominent />;
+  }
+
+  return null;
 };

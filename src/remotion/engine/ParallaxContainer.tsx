@@ -14,7 +14,10 @@ export const ParallaxContainer: React.FC<ParallaxContainerProps> = ({
 }) => {
   const camera = useCamera();
   const scaleCompensation = (1000 - depth) / 1000;
-  const counterPanX = (-camera.x * depth) / 2000;
+  // Background (negative depth) drifts slowly; foreground (positive depth) moves faster
+  const parallaxFactor = -depth / 1800;
+  const offsetX = camera.x * parallaxFactor;
+  const offsetY = camera.y * parallaxFactor;
 
   return (
     <div
@@ -26,7 +29,7 @@ export const ParallaxContainer: React.FC<ParallaxContainerProps> = ({
         justifyContent: 'center',
         transformStyle: 'preserve-3d',
         pointerEvents: 'none',
-        transform: `translateX(${counterPanX.toFixed(2)}px) translateZ(${depth}px) scale(${scaleCompensation.toFixed(4)})`,
+        transform: `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, ${depth}px) scale(${scaleCompensation.toFixed(4)})`,
         ...style,
       }}
     >

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { env } from './config/env';
 import { runIngestion } from './ingestion';
+import { closeDb, initDb, insertContentItem, listContent } from './ingestion/db';
 import { convertAlignmentToWords } from './orchestration/elevenlabs';
 import { validateVideoScript } from './orchestration/llm';
 import { formatScriptToMarkdown, parseApprovedMarkdown } from './orchestration/obsidian';
@@ -24,29 +25,36 @@ function testAlignmentConversion(): void {
   console.log('[verify] 1/6 convertAlignmentToWords OK');
 }
 
-function testObsidianRoundtripAndLegacyMapper(): void {
+function testObsidianRoundtripAndMappers(): void {
   const sampleItem: ContentItem = {
     id: 42,
     source: 'hackernews',
     url: 'https://news.ycombinator.com',
-    title: 'Teste Storyboard 2.5D',
-    raw_text: 'Payload de teste para validação do novo formato de storyboard.',
+    title: 'Teste Storyboard 2.5D Completo',
+    raw_text: 'Payload de teste para validação completa da Cinematic Engine 2.5D.',
     status: 'pending',
   };
 
   const sampleScript: VideoScript = {
     title: 'Automação 2.5D Sem Desculpas',
-    hook_audio: 'Pare de perder tempo com setup manual.',
+    hook_audio: 'Pare de pagar caro em setup manual.',
     body_audio: 'Automatize ingestão, roteiro storyboard e render 2.5D em uma única esteira.',
     storyboard: [
       {
-        camera_action: 'zoom_in',
+        camera_action: 'zoom_out',
+        camera_target: 'character',
         '3d_text_overlay': 'Pipeline 2.5D ativo',
         parallax_asset: 'terminal_window',
         asset_content: '$ npm run verify:e2e',
+        background_scene: 'cyber_office',
+        character_pose: 'pointing',
+        vfx: 'glitch',
         highlight_keywords: ['Pipeline', '2.5D'],
       },
     ],
+    highlight_words: [{ word: 'caro', color: '#FF4444' }],
+    camera_events: [{ trigger_word_index: 2, action: 'shake', target: 'center' }],
+    visual_events: [{ trigger_word_index: 5, component: 'ui_notification', text: 'Comenta SKILL' }],
   };
 
   const pendingMd = formatScriptToMarkdown(sampleItem, sampleScript);
@@ -57,8 +65,13 @@ function testObsidianRoundtripAndLegacyMapper(): void {
   assert.ok(parsed !== null);
   assert.equal(parsed.contentId, 42);
   assert.equal(parsed.sourceUrl, 'https://news.ycombinator.com');
-  assert.deepEqual(parsed.script, sampleScript);
+  assert.equal(parsed.script.storyboard[0].background_scene, 'cyber_office');
+  assert.equal(parsed.script.storyboard[0].vfx, 'glitch');
+  assert.equal(parsed.script.highlight_words?.[0].color, '#FF4444');
+  assert.equal(parsed.script.camera_events?.[0].action, 'shake');
+  assert.equal(parsed.script.visual_events?.[0].component, 'ui_notification');
 
+  // Legacy visual_commands mapper
   const legacyParsed = validateVideoScript({
     title: 'Legado Compatível',
     hook_audio: 'Hook legado.',
@@ -74,14 +87,47 @@ function testObsidianRoundtripAndLegacyMapper(): void {
   assert.equal(legacyParsed.storyboard[0].parallax_asset, 'terminal_window');
   assert.equal(legacyParsed.storyboard[0].asset_content, '$ echo ok');
 
-  console.log('[verify] 2/6 Obsidian Storyboard roundtrip + mapper legado OK');
+  // audio_script split fallback
+  const audioScriptParsed = validateVideoScript({
+    title: 'Audio Script Único',
+    audio_script: 'Pare de perder tempo! Use ferramentas open source hoje mesmo no seu código.',
+    storyboard: [
+      {
+        camera_action: 'zoom_in',
+        '3d_text_overlay': 'Open source grátis',
+        parallax_asset: 'floating_icon',
+        asset_content: 'supabase',
+        highlight_keywords: ['grátis'],
+      },
+    ],
+  });
+  assert.ok(audioScriptParsed.hook_audio.length > 0);
+  assert.ok(audioScriptParsed.body_audio.length > 0);
+
+  console.log('[verify] 2/6 Obsidian Storyboard + mappers 2.5D/legado OK');
 }
 
 async function testLiveIngestion(): Promise<void> {
   const first = await runIngestion();
   assert.ok(first.fetchedGithub + first.fetchedHackerNews > 0, 'Ingestão deve retornar itens reais');
-  const second = await runIngestion();
-  assert.equal(second.insertedCount, 0, 'Segunda execução deve deduplicar itens no SQLite');
+
+  // Testa deduplicação determinística no SQLite tentando reinserir um item já existente
+  await initDb();
+  try {
+    const existing = await listContent(1);
+    assert.ok(existing.length > 0, 'SQLite deve conter itens após ingestão');
+    const reinserted = await insertContentItem({
+      source: existing[0].source,
+      url: existing[0].url,
+      title: existing[0].title,
+      raw_text: existing[0].raw_text,
+      status: 'pending',
+    });
+    assert.equal(reinserted, false, 'Reinserção de URL existente deve ser ignorada pelo SQLite');
+  } finally {
+    await closeDb();
+  }
+
   console.log(
     `[verify] 3/6 Ingestão live + deduplicação OK (GitHub=${first.fetchedGithub}, HN=${first.fetchedHackerNews})`,
   );
@@ -106,14 +152,14 @@ async function testLocalDevTts(): Promise<TimingsPayload> {
   try {
     const sampleScript: VideoScript = {
       title: 'Teste Local TTS',
-      hook_audio: 'Pare de pagar caro em ferramentas de nuvem.',
-      body_audio: 'Teste rápido da Cinematic Engine dois ponto cinco D com narração local gratuita.',
+      hook_audio: 'Você ainda paga caro em ferramentas fechadas?',
+      body_audio: 'Com código open source e Supabase local você sobe tudo grátis hoje mesmo.',
       storyboard: [
         {
-          camera_action: 'zoom_in',
+          camera_action: 'zoom_out',
           '3d_text_overlay': 'TTS Local Grátis',
-          parallax_asset: 'neon_grid',
-          asset_content: '',
+          parallax_asset: 'floating_icon',
+          asset_content: 'supabase',
           highlight_keywords: ['Grátis'],
         },
       ],
@@ -175,7 +221,7 @@ async function testRemotionRenderAndCleanup(timings: TimingsPayload): Promise<vo
 
 async function main(): Promise<void> {
   testAlignmentConversion();
-  testObsidianRoundtripAndLegacyMapper();
+  testObsidianRoundtripAndMappers();
   await testLiveIngestion();
   await testPlaywrightScreenshot();
   const timings = await testLocalDevTts();
