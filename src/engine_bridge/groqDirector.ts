@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Groq from 'groq-sdk';
-import { env, isPlaceholder, requireEnv } from '../config/env';
+import { env, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
-import { ENGINE_25D_DOSSIER } from './dossier';
 import type {
   BridgeGroqPayload,
   EngineBackdropTheme,
@@ -168,7 +167,24 @@ function normalizeCameraPose(raw: unknown, fallbackZoom: number): EngineCameraPo
 
 function normalizeHighlights(
   raw: unknown,
+  accentColor = '#32E6E2',
+  alertColor = '#F5A524',
 ): Record<string, EngineHighlightStyle> | undefined {
+  if (Array.isArray(raw)) {
+    const out: Record<string, EngineHighlightStyle> = {};
+    raw.forEach((entry, idx) => {
+      if (typeof entry !== 'string' || !entry.trim()) return;
+      const word = entry.trim();
+      const color = idx % 2 === 0 ? accentColor : alertColor;
+      out[word] = {
+        color,
+        scaleBoost: 1.15,
+        glow: true,
+      };
+    });
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+
   if (typeof raw !== 'object' || raw === null) return undefined;
   const allowedFonts = new Set(['display', 'impact', 'mono', 'code', 'pixel', 'ui']);
   const out: Record<string, EngineHighlightStyle> = {};
@@ -216,6 +232,7 @@ function normalizeUiStates(raw: unknown): EngineUiStates | undefined {
 export function normalizeStoryboardScenes(
   rawStoryboard: unknown,
   fallbackTitle: string,
+  envVars?: EngineEnvVars,
 ): EngineStoryboardScene[] {
   const sceneArray = Array.isArray(rawStoryboard)
     ? rawStoryboard
@@ -259,7 +276,11 @@ export function normalizeStoryboardScenes(
     const uiType = coerceEnum(uiRaw.type ?? uiRaw.component, VALID_UI_TYPES, 'NewsArticleCard');
 
     const placementRaw = (
-      typeof uiRaw.placement === 'object' && uiRaw.placement !== null ? uiRaw.placement : {}
+      typeof uiRaw.placement === 'object' && uiRaw.placement !== null
+        ? uiRaw.placement
+        : typeof uiRaw.position === 'object' && uiRaw.position !== null
+          ? uiRaw.position
+          : {}
     ) as Record<string, unknown>;
 
     let uiZ = coerceNumber(placementRaw.z, 80);
@@ -268,7 +289,11 @@ export function normalizeStoryboardScenes(
       uiZ = zDepth + MIN_Z_GAP + 40;
     }
 
-    let textZ = coerceNumber(textRaw.z, uiZ + 70);
+    const textPosObj =
+      typeof textRaw.position === 'object' && textRaw.position !== null
+        ? (textRaw.position as Record<string, unknown>)
+        : undefined;
+    let textZ = coerceNumber(textRaw.z ?? textPosObj?.z, uiZ + 70);
     // Garante |text.z - ui.placement.z| >= 40 (regra Zod superRefine)
     if (uiType !== 'None' && headline.length > 0 && Math.abs(textZ - uiZ) < MIN_Z_GAP) {
       textZ = uiZ + 60;
@@ -308,7 +333,11 @@ export function normalizeStoryboardScenes(
         font: coerceEnum(textRaw.font, VALID_TEXT_FONTS, 'display'),
         position: coerceEnum(textRaw.position, VALID_TEXT_POSITIONS, 'top'),
         z: textZ,
-        highlights: normalizeHighlights(textRaw.highlights),
+        highlights: normalizeHighlights(
+          textRaw.highlights,
+          envVars?.REMOTION_APP_ACCENT_COLOR,
+          envVars?.REMOTION_APP_ALERT_COLOR,
+        ),
       },
       ui: {
         type: uiType,
@@ -328,21 +357,42 @@ export function normalizeStoryboardScenes(
   });
 }
 
-export function validateBridgePayload(raw: unknown): BridgeGroqPayload {
+export function validateBridgePayload(
+  raw: unknown,
+  fallbackTitle = 'Episódio Dark Tech',
+): BridgeGroqPayload {
   if (typeof raw !== 'object' || raw === null) {
     throw new Error('Payload JSON inválido: objeto esperado.');
   }
   const obj = raw as Record<string, unknown>;
-  const title = typeof obj.title === 'string' ? obj.title.trim() : '';
-  if (!title) {
-    throw new Error('Payload JSON inválido: campo "title" obrigatório.');
-  }
+  const storyboardObj =
+    typeof obj.storyboard === 'object' && obj.storyboard !== null && !Array.isArray(obj.storyboard)
+      ? (obj.storyboard as Record<string, unknown>)
+      : undefined;
+  const firstSceneRaw = Array.isArray(obj.storyboard)
+    ? obj.storyboard[0]
+    : Array.isArray(storyboardObj?.scenes)
+      ? storyboardObj.scenes[0]
+      : undefined;
+  const firstHeadline =
+    typeof firstSceneRaw === 'object' &&
+    firstSceneRaw !== null &&
+    typeof (firstSceneRaw as { text?: { headline?: unknown } }).text?.headline === 'string'
+      ? (firstSceneRaw as { text: { headline: string } }).text.headline.trim()
+      : '';
+
+  const title =
+    (typeof obj.title === 'string' && obj.title.trim()) ||
+    (typeof storyboardObj?.title === 'string' && storyboardObj.title.trim()) ||
+    firstHeadline ||
+    fallbackTitle.trim() ||
+    'Episódio Dark Tech';
 
   const hookAudio = typeof obj.hook_audio === 'string' ? obj.hook_audio.trim() : undefined;
   const bodyAudio = typeof obj.body_audio === 'string' ? obj.body_audio.trim() : undefined;
   const titleSlug = slugify(title);
   const envVars = sanitizeEnvVars(obj.env_vars, titleSlug);
-  const storyboard = normalizeStoryboardScenes(obj.storyboard, title);
+  const storyboard = normalizeStoryboardScenes(obj.storyboard, title, envVars);
 
   return {
     title,
@@ -407,28 +457,28 @@ export function syncStoryboardWithAudio(
 }
 
 /**
- * Carrega o `groq_system_prompt.md` da raiz do ContentAITech (prioritário),
- * combinando com eventual prefixo editorial de `GROQ_SYSTEM_PROMPT` ou
- * caindo para o dossiê embutido quando o arquivo não estiver presente.
+ * Carrega o arquivo Markdown apontado por `GROQ_SYSTEM_PROMPT_PATH` no `.env`.
  */
 export function loadGroqSystemPrompt(): string {
+  const configuredPath = requireEnv('GROQ_SYSTEM_PROMPT_PATH');
   const candidatePaths = [
-    path.resolve(process.cwd(), env.GROQ_SYSTEM_PROMPT_PATH),
-    path.resolve(__dirname, '../..', env.GROQ_SYSTEM_PROMPT_PATH),
+    path.resolve(process.cwd(), configuredPath),
+    path.resolve(__dirname, '../..', configuredPath),
   ];
 
   const foundPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
-  const hasEnvPrompt = !isPlaceholder(env.GROQ_SYSTEM_PROMPT);
-
-  if (foundPath) {
-    const filePrompt = fs.readFileSync(foundPath, 'utf-8').trim();
-    if (filePrompt.length > 0) {
-      return hasEnvPrompt ? `${env.GROQ_SYSTEM_PROMPT}\n\n${filePrompt}` : filePrompt;
-    }
+  if (!foundPath) {
+    throw new Error(
+      `Arquivo de System Prompt não encontrado em GROQ_SYSTEM_PROMPT_PATH="${configuredPath}" (caminhos testados: ${candidatePaths.join(', ')}).`,
+    );
   }
 
-  const fallbackPrefix = hasEnvPrompt ? env.GROQ_SYSTEM_PROMPT : requireEnv('GROQ_SYSTEM_PROMPT');
-  return `${fallbackPrefix}\n\n${ENGINE_25D_DOSSIER}`;
+  const filePrompt = fs.readFileSync(foundPath, 'utf-8').trim();
+  if (!filePrompt) {
+    throw new Error(`Arquivo de System Prompt vazio em "${foundPath}".`);
+  }
+
+  return filePrompt;
 }
 
 export function extractFailedGeneration(err: unknown): string | undefined {
@@ -492,7 +542,7 @@ export async function generateBridgePayload(input: {
     }
 
     const parsed: unknown = JSON.parse(content);
-    return validateBridgePayload(parsed);
+    return validateBridgePayload(parsed, input.title);
   } catch (err) {
     failFastOnRateLimit('Groq API', err);
     const failedGeneration = extractFailedGeneration(err);

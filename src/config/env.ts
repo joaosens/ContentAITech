@@ -58,8 +58,7 @@ export const env = {
   GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
   GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
-  GROQ_SYSTEM_PROMPT: (process.env.GROQ_SYSTEM_PROMPT ?? '').trim(),
-  GROQ_SYSTEM_PROMPT_PATH: (process.env.GROQ_SYSTEM_PROMPT_PATH ?? 'groq_system_prompt.md').trim(),
+  GROQ_SYSTEM_PROMPT_PATH: (process.env.GROQ_SYSTEM_PROMPT_PATH ?? './prompts/groq_director.md').trim(),
   GROQ_WHISPER_MODEL: (process.env.GROQ_WHISPER_MODEL ?? 'whisper-large-v3-turbo').trim(),
   GROQ_WHISPER_LANGUAGE: (process.env.GROQ_WHISPER_LANGUAGE ?? 'pt').trim(),
   WHISPER_ENABLED: parseBool(process.env.WHISPER_ENABLED, true),
@@ -124,7 +123,7 @@ export type EnvKey = keyof typeof env;
 export function requireEnv(
   key:
     | 'GROQ_API_KEY'
-    | 'GROQ_SYSTEM_PROMPT'
+    | 'GROQ_SYSTEM_PROMPT_PATH'
     | 'ELEVENLABS_API_KEY'
     | 'OBSIDIAN_REST_API_KEY'
     | 'GITHUB_TOKEN',

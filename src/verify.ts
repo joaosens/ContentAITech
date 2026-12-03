@@ -59,13 +59,37 @@ function testBridgeValidationAndZGapFix(): void {
   assert.equal(wrappedScenes.length, 1);
 
   const systemPrompt = loadGroqSystemPrompt();
-  assert.ok(systemPrompt.includes('NewsArticleCard'), 'groq_system_prompt.md deve documentar NewsArticleCard');
-  assert.ok(systemPrompt.includes('CodeDiffWindow'), 'groq_system_prompt.md deve documentar CodeDiffWindow');
-  assert.ok(systemPrompt.includes('voice.mp3'), 'groq_system_prompt.md deve documentar voice.mp3');
+  assert.ok(systemPrompt.includes('NewsArticleCard'), 'Prompt .md deve documentar NewsArticleCard');
+  assert.ok(systemPrompt.includes('CodeDiffWindow'), 'Prompt .md deve documentar CodeDiffWindow');
+  assert.ok(systemPrompt.includes('env_vars'), 'Prompt .md deve documentar env_vars');
+  assert.ok(systemPrompt.includes('storyboard'), 'Prompt .md deve documentar storyboard');
   assert.ok(
     systemPrompt.includes('REMOTION_APP_OUTPUT_FILENAME'),
-    'groq_system_prompt.md deve documentar REMOTION_APP_OUTPUT_FILENAME',
+    'Prompt .md deve documentar REMOTION_APP_OUTPUT_FILENAME',
   );
+
+  const directorStylePayload = validateBridgePayload(
+    {
+      env_vars: { REMOTION_APP_OUTPUT_FILENAME: 'teste-array-highlights.mp4' },
+      storyboard: {
+        scenes: [
+          {
+            id: 's1',
+            name: 'Hook',
+            durationInSeconds: 2.5,
+            backdrop: { theme: 'dark-tech', zDepth: -780 },
+            camera: { from: { zoom: 0.94 }, to: { zoom: 1.06 } },
+            text: { headline: 'IA Sem Código', variant: 'slam', position: { z: 150 }, highlights: ['IA', 'Código'] },
+            ui: { type: 'PromptInterface', position: { z: 80 }, states: { promptText: 'Oi' } },
+            transitionOut: 'cut',
+          },
+        ],
+      },
+    },
+    'Fallback Title',
+  );
+  assert.equal(directorStylePayload.title, 'IA Sem Código');
+  assert.equal(directorStylePayload.storyboard[0].text.highlights?.IA?.color, '#32E6E2');
 
   const baseConfig = buildEngineStoryboardConfig(validated);
   const syncedConfig = syncStoryboardWithAudio(baseConfig, 6.5, 'audio/voice.mp3');
@@ -74,7 +98,7 @@ function testBridgeValidationAndZGapFix(): void {
   assert.equal(syncedConfig.audio?.src, 'audio/voice.mp3');
   assert.equal(syncedConfig.audio?.durationInSeconds, 6.5);
 
-  console.log('[verify] 1/4 Bridge schema + groq_system_prompt.md + syncStoryboardWithAudio OK');
+  console.log('[verify] 1/4 Bridge schema + GROQ_SYSTEM_PROMPT_PATH (.md) + syncStoryboardWithAudio OK');
 }
 
 function testObsidianRoundtrip(): void {

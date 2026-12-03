@@ -96,7 +96,7 @@ ContentAITech/
 | Variável | Descrição |
 | :--- | :--- |
 | `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo e parâmetros de geração |
-| `GROQ_SYSTEM_PROMPT` | Persona/direção editorial combinada com `ENGINE_25D_DOSSIER` |
+| `GROQ_SYSTEM_PROMPT_PATH` | Caminho do arquivo Markdown com o System Prompt real do Groq (`./prompts/groq_director.md`) |
 | `ENGINE_25D_ROOT` | Raiz da engine externa (`C:/Sens/Design/engines/cinematic-engine-lab-2.5d`) |
 | `ENGINE_25D_STORYBOARD_PATH` | Caminho absoluto do `mock_storyboard.json` da engine externa |
 | `OUTPUTS_DIR` | Pasta de destino final dos `.mp4` neste repositório (`outputs`) |
