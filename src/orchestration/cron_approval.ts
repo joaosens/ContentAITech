@@ -5,10 +5,10 @@ import { env } from '../config/env';
 import { FailFastError } from '../config/http';
 import { closeDb, initDb, updateContentStatus } from '../ingestion/db';
 import type { RenderPayload } from '../types';
-import { generateAudioWithTimings } from './elevenlabs';
 import { findApprovedNotes } from './obsidian';
 import { renderAndFinalize } from './render';
 import { captureDarkScreenshot } from './screenshot';
+import { generateNarration } from './tts_dispatcher';
 
 let inProgress = false;
 
@@ -38,14 +38,14 @@ export async function processApprovedNotes(): Promise<number> {
     for (const note of notes) {
       console.log(`[cron_approval] Nota aprovada detectada: ${note.path}`);
 
-      const timings = await generateAudioWithTimings(note.script);
+      const timings = await generateNarration(note.script);
 
-      const screenshotCmd = note.script.visual_commands.find(
-        (cmd) => cmd.type === 'browser_screenshot',
+      const screenshotScene = note.script.storyboard.find(
+        (scene) => scene.parallax_asset === 'browser_screenshot',
       );
       let hasScreenshot = false;
-      if (screenshotCmd) {
-        const targetUrl = resolveScreenshotUrl(note.sourceUrl, screenshotCmd.text_content);
+      if (screenshotScene) {
+        const targetUrl = resolveScreenshotUrl(note.sourceUrl, screenshotScene.asset_content);
         if (targetUrl) {
           await captureDarkScreenshot(targetUrl, 'assets/screenshot.png');
           hasScreenshot = true;

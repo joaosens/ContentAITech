@@ -1,10 +1,11 @@
 import React from 'react';
-import { Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { RenderPayload, WordTiming } from '../types';
-import { BrowserPreview } from './components/BrowserPreview';
-import { CodeBlock } from './components/CodeBlock';
+import { Audio, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import type { RenderPayload, StoryboardScene, WordTiming } from '../types';
 import { KineticCaption } from './components/KineticCaption';
-import { TerminalWindow } from './components/TerminalWindow';
+import { CameraProvider, type CameraScene } from './engine/CameraProvider';
+import { KineticText3D } from './engine/KineticText3D';
+import { ParallaxContainer } from './engine/ParallaxContainer';
+import { AssetLayer, FloatingGlyphs, NeonGrid } from './engine/ParallaxLayers';
 import './styles.css';
 
 export type MainCompositionProps = RenderPayload & Record<string, unknown>;
@@ -21,6 +22,59 @@ function buildFallbackWords(fullText: string, durationSec: number): WordTiming[]
   }));
 }
 
+const SceneStage: React.FC<{
+  scene: StoryboardScene;
+  sourceUrl: string;
+  screenshotFile?: string;
+  hasScreenshot: boolean;
+  durationInFrames: number;
+}> = ({ scene, sourceUrl, screenshotFile, hasScreenshot, durationInFrames }) => {
+  const frame = useCurrentFrame();
+  const opacity = interpolate(frame, [0, 8], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        opacity,
+        transformStyle: 'preserve-3d',
+      }}
+    >
+      <ParallaxContainer depth={-600}>
+        <NeonGrid />
+      </ParallaxContainer>
+
+      <ParallaxContainer depth={-250}>
+        <FloatingGlyphs />
+      </ParallaxContainer>
+
+      <ParallaxContainer depth={0}>
+        <AssetLayer
+          scene={scene}
+          sourceUrl={sourceUrl}
+          screenshotFile={screenshotFile}
+          hasScreenshot={hasScreenshot}
+          durationInFrames={durationInFrames}
+        />
+      </ParallaxContainer>
+
+      <ParallaxContainer
+        depth={180}
+        style={{ alignItems: 'flex-start', paddingTop: 40 }}
+      >
+        <KineticText3D
+          text={scene['3d_text_overlay']}
+          highlightKeywords={scene.highlight_keywords}
+        />
+      </ParallaxContainer>
+    </div>
+  );
+};
+
 export const MainComposition: React.FC<MainCompositionProps> = ({
   sourceUrl,
   script,
@@ -34,18 +88,21 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
 
-  const commands = script.visual_commands.length > 0
-    ? script.visual_commands
-    : [
-        {
-          type: 'terminal' as const,
-          text_content: '$ senslabs-pipeline --ready',
-          highlight_keywords: ['--ready'],
-        },
-      ];
+  const storyboard: StoryboardScene[] =
+    script.storyboard && script.storyboard.length > 0
+      ? script.storyboard
+      : [
+          {
+            camera_action: 'zoom_in',
+            '3d_text_overlay': script.title,
+            parallax_asset: 'neon_grid',
+            asset_content: '',
+            highlight_keywords: [],
+          },
+        ];
 
   const allKeywords = Array.from(
-    new Set(commands.flatMap((c) => c.highlight_keywords)),
+    new Set(storyboard.flatMap((scene) => scene.highlight_keywords)),
   );
 
   const captionWords =
@@ -53,7 +110,18 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
       ? words
       : buildFallbackWords(`${script.hook_audio} ${script.body_audio}`, durationSec);
 
-  const stageDuration = Math.max(30, Math.floor(durationInFrames / commands.length));
+  const sceneDuration = Math.max(30, Math.floor(durationInFrames / storyboard.length));
+  const cameraScenes: CameraScene[] = storyboard.map((scene, idx) => {
+    const from = idx * sceneDuration;
+    const isLast = idx === storyboard.length - 1;
+    const segDuration = isLast ? Math.max(30, durationInFrames - from) : sceneDuration;
+    return {
+      from,
+      durationInFrames: segDuration,
+      action: scene.camera_action,
+    };
+  });
+
   const progressPct = Math.min(100, Math.max(0, (frame / Math.max(1, durationInFrames - 1)) * 100));
   const currentSec = (frame / fps).toFixed(2);
 
@@ -61,15 +129,15 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
     <div className="brutalist-root">
       {hasAudio && audioFile ? <Audio src={staticFile(audioFile)} /> : null}
 
-      {/* Top Brutalist HUD */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* Top Brutalist HUD (Screen Space) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, zIndex: 10 }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             borderBottom: '2px solid #44475A',
-            paddingBottom: 18,
+            paddingBottom: 16,
           }}
         >
           <span
@@ -83,7 +151,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
               letterSpacing: '0.04em',
             }}
           >
-            SENS_LABS // DARK_TECH
+            SENS_LABS // CINEMATIC_2.5D
           </span>
           <span style={{ color: '#BD93F9', fontSize: 22, fontWeight: 600 }}>
             T+{currentSec}s
@@ -93,8 +161,8 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
         <h1
           style={{
             margin: 0,
-            fontSize: 44,
-            lineHeight: 1.22,
+            fontSize: 40,
+            lineHeight: 1.2,
             fontWeight: 700,
             color: '#F8F8F2',
             letterSpacing: '-0.02em',
@@ -104,61 +172,43 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
         </h1>
       </div>
 
-      {/* Main Visual Stage */}
+      {/* 2.5D Cinematic Stage */}
       <div
         style={{
           position: 'relative',
           flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginTop: 24,
-          marginBottom: 24,
+          marginTop: 16,
+          marginBottom: 16,
+          border: '1px solid rgba(68, 71, 90, 0.55)',
+          borderRadius: 16,
+          overflow: 'hidden',
+          backgroundColor: 'rgba(18, 19, 26, 0.55)',
         }}
       >
-        {commands.map((cmd, idx) => {
-          const from = idx * stageDuration;
-          const isLast = idx === commands.length - 1;
-          const segDuration = isLast ? Math.max(30, durationInFrames - from) : stageDuration;
-
-          return (
-            <Sequence key={`${idx}-${cmd.type}`} from={from} durationInFrames={segDuration}>
-              <div
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+        <CameraProvider scenes={cameraScenes}>
+          {storyboard.map((scene, idx) => {
+            const camScene = cameraScenes[idx];
+            return (
+              <Sequence
+                key={`${idx}-${scene.camera_action}-${scene.parallax_asset}`}
+                from={camScene.from}
+                durationInFrames={camScene.durationInFrames}
               >
-                {cmd.type === 'terminal' ? (
-                  <TerminalWindow
-                    textContent={cmd.text_content}
-                    highlightKeywords={cmd.highlight_keywords}
-                    durationInFrames={segDuration}
-                  />
-                ) : cmd.type === 'code_block' ? (
-                  <CodeBlock
-                    textContent={cmd.text_content}
-                    highlightKeywords={cmd.highlight_keywords}
-                  />
-                ) : (
-                  <BrowserPreview
-                    urlText={cmd.text_content.startsWith('http') ? cmd.text_content : sourceUrl}
-                    screenshotFile={screenshotFile}
-                    hasScreenshot={hasScreenshot}
-                    durationInFrames={segDuration}
-                  />
-                )}
-              </div>
-            </Sequence>
-          );
-        })}
+                <SceneStage
+                  scene={scene}
+                  sourceUrl={sourceUrl}
+                  screenshotFile={screenshotFile}
+                  hasScreenshot={hasScreenshot}
+                  durationInFrames={camScene.durationInFrames}
+                />
+              </Sequence>
+            );
+          })}
+        </CameraProvider>
       </div>
 
-      {/* Lower Third Kinetic Captions + Progress Footer */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+      {/* Lower Third Kinetic Captions + Progress Footer (Screen Space) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 22, zIndex: 10 }}>
         <KineticCaption words={captionWords} highlightKeywords={allKeywords} />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -189,7 +239,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
               fontWeight: 600,
             }}
           >
-            <span>DEVELOPER BRUTALISM // ZERO FLUFF</span>
+            <span>CINEMATIC ENGINE 2.5D // VIBECODING</span>
             <span>SENS LABS</span>
           </div>
         </div>

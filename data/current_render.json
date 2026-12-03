@@ -2,24 +2,37 @@
   "contentId": 1,
   "sourceUrl": "https://news.ycombinator.com",
   "script": {
-    "title": "MCP + Agents: Pare de Queimar Horas no CRUD",
-    "hook_audio": "Você ainda escreve boilerplate na mão enquanto seu concorrente entrega em dez minutos.",
-    "body_audio": "Model Context Protocol conecta agentes direto no seu terminal e banco de produção com zero cola manual. Instale o servidor, exponha seus schemas e automatize deploy, testes e triagem em segundos.",
-    "visual_commands": [
+    "title": "Stack Open Source Grátis Para Vibecoders",
+    "hook_audio": "Você ainda paga caro em ferramentas de nuvem que já têm clone open source grátis?",
+    "body_audio": "Em segundos você sobe banco de dados local com Supabase, gera narração com voz neural gratuita e automatiza seu projeto inteiro sem estourar o cartão. Menos mensalidade, mais código no ar hoje.",
+    "storyboard": [
       {
-        "type": "terminal",
-        "text_content": "$ npx @senslabs/mcp-agent init --strict\n[ok] Conectado ao SQLite local\n[ok] Pipeline Dark Tech pronto em 1.4s",
-        "highlight_keywords": ["npx", "--strict", "Dark", "1.4s"]
+        "camera_action": "dolly_in",
+        "3d_text_overlay": "Pare de pagar SaaS",
+        "parallax_asset": "floating_icons",
+        "asset_content": "",
+        "highlight_keywords": ["Pare", "SaaS"]
       },
       {
-        "type": "code_block",
-        "text_content": "export async function shipFast(repo: string) {\n  const ctx = await mcp.connect(repo);\n  return ctx.deploy({ zeroDowntime: true });\n}",
-        "highlight_keywords": ["mcp.connect", "deploy", "zeroDowntime"]
+        "camera_action": "pan_right",
+        "3d_text_overlay": "Supabase grátis local",
+        "parallax_asset": "terminal_window",
+        "asset_content": "$ npx supabase start\n[ok] Studio: http://127.0.0.1:54323\n[ok] Stack pronta sem fatura",
+        "highlight_keywords": ["Supabase", "local"]
       },
       {
-        "type": "browser_screenshot",
-        "text_content": "https://news.ycombinator.com",
-        "highlight_keywords": ["produção", "automatize"]
+        "camera_action": "zoom_in",
+        "3d_text_overlay": "Voz IA sem custo",
+        "parallax_asset": "code_snippet",
+        "asset_content": "const audio = await tts.speak({\n  voice: 'pt-BR-AntonioNeural',\n  cost: 0\n});",
+        "highlight_keywords": ["Voz", "custo"]
+      },
+      {
+        "camera_action": "zoom_out",
+        "3d_text_overlay": "Open source vence",
+        "parallax_asset": "browser_screenshot",
+        "asset_content": "https://news.ycombinator.com",
+        "highlight_keywords": ["Open", "vence"]
       }
     ]
   },

@@ -13,11 +13,26 @@ export interface ContentItem {
   created_at?: string;
 }
 
-export type VisualCommandType = 'terminal' | 'code_block' | 'browser_screenshot';
+export type CameraAction =
+  | 'zoom_in'
+  | 'zoom_out'
+  | 'pan_left'
+  | 'pan_right'
+  | 'dolly_in'
+  | 'static';
 
-export interface VisualCommand {
-  type: VisualCommandType;
-  text_content: string;
+export type ParallaxAsset =
+  | 'neon_grid'
+  | 'terminal_window'
+  | 'code_snippet'
+  | 'browser_screenshot'
+  | 'floating_icons';
+
+export interface StoryboardScene {
+  camera_action: CameraAction;
+  '3d_text_overlay': string;
+  parallax_asset: ParallaxAsset;
+  asset_content: string;
   highlight_keywords: string[];
 }
 
@@ -25,7 +40,15 @@ export interface VideoScript {
   title: string;
   hook_audio: string;
   body_audio: string;
-  visual_commands: VisualCommand[];
+  storyboard: StoryboardScene[];
+}
+
+export type LegacyVisualCommandType = 'terminal' | 'code_block' | 'browser_screenshot';
+
+export interface LegacyVisualCommand {
+  type: LegacyVisualCommandType;
+  text_content: string;
+  highlight_keywords: string[];
 }
 
 export interface CharacterAlignment {
@@ -45,6 +68,7 @@ export interface TimingsPayload {
   durationSec: number;
   alignment: CharacterAlignment;
   words: WordTiming[];
+  engine?: string;
 }
 
 export interface RenderPayload {

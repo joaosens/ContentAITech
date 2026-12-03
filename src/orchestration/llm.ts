@@ -1,36 +1,78 @@
 import Groq from 'groq-sdk';
 import { env, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
-import type { ContentItem, VideoScript, VisualCommand, VisualCommandType } from '../types';
+import type {
+  CameraAction,
+  ContentItem,
+  LegacyVisualCommand,
+  ParallaxAsset,
+  StoryboardScene,
+  VideoScript,
+} from '../types';
 
-const SYSTEM_PROMPT = `REGRA ABSOLUTA: Você é uma máquina geradora de JSON. Não escreva texto fora do JSON. Não peça desculpas nem justifique. Se o input não fizer sentido, gere um roteiro padrão sobre 'Falhas de comunicação entre sistemas'.
+const VALID_CAMERA_ACTIONS: ReadonlySet<CameraAction> = new Set([
+  'zoom_in',
+  'zoom_out',
+  'pan_left',
+  'pan_right',
+  'dolly_in',
+  'static',
+]);
 
-Você é um Tech Lead sênior. Resuma esta tecnologia em um roteiro de vídeo de 30 a 60 segundos com tom agressivo e pragmático. Foco em alavancagem de tempo e dinheiro. Formato JSON estrito.
+const VALID_PARALLAX_ASSETS: ReadonlySet<ParallaxAsset> = new Set([
+  'neon_grid',
+  'terminal_window',
+  'code_snippet',
+  'browser_screenshot',
+  'floating_icons',
+]);
 
-Responda EXCLUSIVAMENTE com um objeto JSON válido seguindo exatamente este schema:
-{
-  "title": "String curta e impactante (para o Obsidian)",
-  "hook_audio": "String (Texto falado nos primeiros 3s, direto ao ponto)",
-  "body_audio": "String (Texto falado do restante do vídeo, entre 60 e 130 palavras)",
-  "visual_commands": [
-    {
-      "type": "terminal" | "code_block" | "browser_screenshot",
-      "text_content": "String (Comando de terminal, trecho de código real ou URL para screenshot)",
-      "highlight_keywords": ["Array de Strings curtas para destaque sintático"]
-    }
-  ]
+const LEGACY_CAMERA_CYCLE: readonly CameraAction[] = [
+  'zoom_in',
+  'pan_right',
+  'zoom_out',
+  'pan_left',
+];
+
+function coerceCameraAction(value: unknown): CameraAction {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return VALID_CAMERA_ACTIONS.has(normalized as CameraAction)
+    ? (normalized as CameraAction)
+    : 'zoom_in';
 }
 
-Regras:
-- Mínimo de 2 e máximo de 4 itens em visual_commands.
-- Proibido estética infantil, emojis exagerados ou clichês motivacionais.
-- Se usar type "browser_screenshot", coloque uma URL https válida ou o endereço do projeto em text_content.`;
+function coerceParallaxAsset(value: unknown): ParallaxAsset {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return VALID_PARALLAX_ASSETS.has(normalized as ParallaxAsset)
+    ? (normalized as ParallaxAsset)
+    : 'neon_grid';
+}
 
-const VALID_COMMAND_TYPES: ReadonlySet<VisualCommandType> = new Set([
-  'terminal',
-  'code_block',
-  'browser_screenshot',
-]);
+function mapLegacyVisualCommands(
+  legacyCommands: unknown[],
+  fallbackTitle: string,
+): StoryboardScene[] {
+  return legacyCommands.slice(0, 6).map((rawCmd, idx) => {
+    const cmd = (rawCmd ?? {}) as Partial<LegacyVisualCommand>;
+    const legacyType = cmd.type;
+    let parallaxAsset: ParallaxAsset = 'neon_grid';
+    if (legacyType === 'terminal') parallaxAsset = 'terminal_window';
+    else if (legacyType === 'code_block') parallaxAsset = 'code_snippet';
+    else if (legacyType === 'browser_screenshot') parallaxAsset = 'browser_screenshot';
+
+    const highlightKeywords = Array.isArray(cmd.highlight_keywords)
+      ? cmd.highlight_keywords.filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
+      : [];
+
+    return {
+      camera_action: LEGACY_CAMERA_CYCLE[idx % LEGACY_CAMERA_CYCLE.length],
+      '3d_text_overlay': highlightKeywords[0] ?? fallbackTitle,
+      parallax_asset: parallaxAsset,
+      asset_content: typeof cmd.text_content === 'string' ? cmd.text_content.trim() : '',
+      highlight_keywords: highlightKeywords,
+    };
+  });
+}
 
 export function validateVideoScript(raw: unknown): VideoScript {
   if (typeof raw !== 'object' || raw === null) {
@@ -46,39 +88,50 @@ export function validateVideoScript(raw: unknown): VideoScript {
     throw new Error('Roteiro JSON inválido: title, hook_audio e body_audio são obrigatórios.');
   }
 
-  if (!Array.isArray(obj.visual_commands) || obj.visual_commands.length === 0) {
-    throw new Error('Roteiro JSON inválido: visual_commands deve ser um array não vazio.');
+  let storyboard: StoryboardScene[];
+
+  if (Array.isArray(obj.storyboard) && obj.storyboard.length > 0) {
+    storyboard = obj.storyboard.slice(0, 6).map((rawScene, idx) => {
+      if (typeof rawScene !== 'object' || rawScene === null) {
+        throw new Error(`storyboard[${idx}] inválido.`);
+      }
+      const s = rawScene as Record<string, unknown>;
+      const overlayRaw =
+        typeof s['3d_text_overlay'] === 'string'
+          ? s['3d_text_overlay']
+          : typeof s.text_overlay_3d === 'string'
+            ? s.text_overlay_3d
+            : typeof s.text_3d === 'string'
+              ? s.text_3d
+              : '';
+      const overlay = overlayRaw.trim();
+      if (!overlay) {
+        throw new Error(`storyboard[${idx}].3d_text_overlay vazio.`);
+      }
+
+      const highlightKeywords = Array.isArray(s.highlight_keywords)
+        ? s.highlight_keywords.filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
+        : [];
+
+      return {
+        camera_action: coerceCameraAction(s.camera_action),
+        '3d_text_overlay': overlay,
+        parallax_asset: coerceParallaxAsset(s.parallax_asset),
+        asset_content: typeof s.asset_content === 'string' ? s.asset_content.trim() : '',
+        highlight_keywords: highlightKeywords,
+      };
+    });
+  } else if (Array.isArray(obj.visual_commands) && obj.visual_commands.length > 0) {
+    storyboard = mapLegacyVisualCommands(obj.visual_commands, title);
+  } else {
+    throw new Error('Roteiro JSON inválido: storyboard deve ser um array não vazio.');
   }
-
-  const visualCommands: VisualCommand[] = obj.visual_commands.map((cmd, idx) => {
-    if (typeof cmd !== 'object' || cmd === null) {
-      throw new Error(`visual_commands[${idx}] inválido.`);
-    }
-    const c = cmd as Record<string, unknown>;
-    const type = c.type as VisualCommandType;
-    if (!VALID_COMMAND_TYPES.has(type)) {
-      throw new Error(`visual_commands[${idx}].type inválido: ${String(c.type)}`);
-    }
-    const textContent = typeof c.text_content === 'string' ? c.text_content.trim() : '';
-    if (!textContent) {
-      throw new Error(`visual_commands[${idx}].text_content vazio.`);
-    }
-    const highlightKeywords = Array.isArray(c.highlight_keywords)
-      ? c.highlight_keywords.filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
-      : [];
-
-    return {
-      type,
-      text_content: textContent,
-      highlight_keywords: highlightKeywords,
-    };
-  });
 
   return {
     title,
     hook_audio: hookAudio,
     body_audio: bodyAudio,
-    visual_commands: visualCommands,
+    storyboard,
   };
 }
 
@@ -103,6 +156,7 @@ export function extractFailedGeneration(err: unknown): string | undefined {
 
 export async function generateVideoScript(item: ContentItem): Promise<VideoScript> {
   const apiKey = requireEnv('GROQ_API_KEY');
+  const systemPrompt = requireEnv('GROQ_SYSTEM_PROMPT');
   const groq = new Groq({
     apiKey,
     timeout: env.GROQ_TIMEOUT_MS,
@@ -114,6 +168,7 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
     `Título: ${item.title}`,
     `URL: ${item.url}`,
     `Dados brutos:\n${item.raw_text}`,
+    'Gere o storyboard 2.5D em JSON seguindo exatamente o schema do sistema.',
   ].join('\n\n');
 
   try {
@@ -125,7 +180,7 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
       ...(env.GROQ_REASONING_EFFORT ? { reasoning_effort: env.GROQ_REASONING_EFFORT } : {}),
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
     });

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { env, isPlaceholder } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
 import type { ContentItem } from '../types';
+import { matchesAnyKeyword } from './filters';
 
 interface GitHubRepoItem {
   full_name: string;
@@ -9,6 +10,7 @@ interface GitHubRepoItem {
   description: string | null;
   stargazers_count: number;
   language: string | null;
+  topics?: string[];
 }
 
 interface GitHubSearchResponse {
@@ -66,13 +68,17 @@ async function fetchRepoReadme(fullName: string, headers: Record<string, string>
   }
 }
 
+function buildRepoHaystack(repo: GitHubRepoItem): string {
+  return [repo.full_name, repo.description ?? '', ...(repo.topics ?? [])].join(' ');
+}
+
 export async function fetchGitHubRepos(): Promise<Omit<ContentItem, 'id' | 'created_at'>[]> {
   const sinceDate = getSinceDateString(env.GITHUB_LOOKBACK_DAYS);
   const headers = buildGitHubHeaders();
   const repoMap = new Map<string, GitHubRepoItem>();
 
   for (const topic of env.GITHUB_TOPICS) {
-    const query = `created:>${sinceDate} topic:${topic}`;
+    const query = `created:>${sinceDate} topic:${topic} stars:>=${env.GITHUB_MIN_STARS}`;
     try {
       const response = await axios.get<GitHubSearchResponse>(
         'https://api.github.com/search/repositories',
@@ -82,7 +88,7 @@ export async function fetchGitHubRepos(): Promise<Omit<ContentItem, 'id' | 'crea
             q: query,
             sort: 'stars',
             order: 'desc',
-            per_page: 5,
+            per_page: 10,
           },
           timeout: 15000,
         },
@@ -98,17 +104,39 @@ export async function fetchGitHubRepos(): Promise<Omit<ContentItem, 'id' | 'crea
     }
   }
 
-  const topRepos = Array.from(repoMap.values())
-    .sort((a, b) => b.stargazers_count - a.stargazers_count)
-    .slice(0, 5);
+  let excludedCount = 0;
+  const curatedRepos: Array<{ repo: GitHubRepoItem; score: number; isPaidAlternative: boolean }> =
+    [];
+
+  for (const repo of repoMap.values()) {
+    const haystack = buildRepoHaystack(repo);
+    if (matchesAnyKeyword(haystack, env.GITHUB_EXCLUDE_KEYWORDS)) {
+      excludedCount += 1;
+      continue;
+    }
+    const isPaidAlternative = matchesAnyKeyword(haystack, env.GITHUB_BOOST_KEYWORDS);
+    const score = repo.stargazers_count * (isPaidAlternative ? 2 : 1);
+    curatedRepos.push({ repo, score, isPaidAlternative });
+  }
+
+  if (excludedCount > 0) {
+    console.log(
+      `[github] ${excludedCount} repositório(s) descartado(s) pelo filtro editorial (B2B/sales/boilerplate).`,
+    );
+  }
+
+  const topRepos = curatedRepos.sort((a, b) => b.score - a.score).slice(0, 5);
 
   const results: Omit<ContentItem, 'id' | 'created_at'>[] = [];
-  for (const repo of topRepos) {
+  for (const { repo, isPaidAlternative } of topRepos) {
     const readmeExcerpt = await fetchRepoReadme(repo.full_name, headers);
+    const topicsStr = (repo.topics ?? []).join(', ');
     const summaryParts = [
       `Repo: ${repo.full_name}`,
       `Stars: ${repo.stargazers_count}`,
       repo.language ? `Language: ${repo.language}` : null,
+      topicsStr ? `Topics: ${topicsStr}` : null,
+      `Possível substituto de ferramenta paga: ${isPaidAlternative ? 'sim' : 'não'}`,
       repo.description ? `Description: ${repo.description}` : null,
       readmeExcerpt ? `README: ${readmeExcerpt}` : null,
     ].filter(Boolean);

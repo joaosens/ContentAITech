@@ -71,11 +71,18 @@ export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): 
     '---',
   ].join('\n');
 
-  const visualSections = script.visual_commands
-    .map(
-      (cmd, idx) =>
-        `### ${idx + 1}. [${cmd.type}]\n\`\`\`\n${cmd.text_content}\n\`\`\`\n- Keywords: ${cmd.highlight_keywords.join(', ') || 'nenhuma'}`,
-    )
+  const storyboardSections = script.storyboard
+    .map((scene, idx) => {
+      const lines = [
+        `### Cena ${idx + 1} — [${scene.camera_action}] [${scene.parallax_asset}]`,
+        `- Texto 3D: ${scene['3d_text_overlay']}`,
+      ];
+      if (scene.asset_content) {
+        lines.push(`- Asset:\n\`\`\`\n${scene.asset_content}\n\`\`\``);
+      }
+      lines.push(`- Keywords: ${scene.highlight_keywords.join(', ') || 'nenhuma'}`);
+      return lines.join('\n');
+    })
     .join('\n\n');
 
   const jsonBlock = `${SCRIPT_JSON_MARKER}\n\`\`\`json\n${JSON.stringify(script, null, 2)}\n\`\`\``;
@@ -95,8 +102,8 @@ export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): 
     '## Body',
     script.body_audio,
     '',
-    '## Visual Commands',
-    visualSections,
+    '## Storyboard 2.5D',
+    storyboardSections,
     '',
     '## Payload de Renderização (Não editar manualmente)',
     jsonBlock,

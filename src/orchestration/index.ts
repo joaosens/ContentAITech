@@ -1,3 +1,4 @@
+import { requireEnv } from '../config/env';
 import { FailFastError } from '../config/http';
 import { closeDb, getNextPendingItem, initDb, updateContentStatus } from '../ingestion/db';
 import type { VideoScript } from '../types';
@@ -5,6 +6,8 @@ import { generateVideoScript } from './llm';
 import { sendScriptToObsidian } from './obsidian';
 
 export async function runOrchestrationOnce(): Promise<void> {
+  requireEnv('GROQ_API_KEY');
+  requireEnv('GROQ_SYSTEM_PROMPT');
   await initDb();
   try {
     while (true) {

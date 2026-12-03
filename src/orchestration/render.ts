@@ -5,7 +5,7 @@ import { updateContentStatus } from '../ingestion/db';
 import type { RenderPayload } from '../types';
 import { markNoteAsPublished } from './obsidian';
 
-const RUNTIME_ASSET_FILES = ['audio.mp3', 'timings.json', 'screenshot.png'] as const;
+const RUNTIME_ASSET_FILES = ['audio.mp3', 'timings.json', 'screenshot.png', '.tts_input.txt'] as const;
 
 export async function renderVideo(outputPath = 'out/video_final.mp4'): Promise<string> {
   const resolvedOut = path.resolve(process.cwd(), outputPath);

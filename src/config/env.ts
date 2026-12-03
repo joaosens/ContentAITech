@@ -36,6 +36,13 @@ function parseNumber(value: string | undefined, defaultValue: number): number {
   return Number.isFinite(parsed) ? parsed : defaultValue;
 }
 
+function parseList(value: string | undefined, defaultCsv: string): string[] {
+  return (value ?? defaultCsv)
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 export const env = {
   ENV: process.env.ENV ?? 'development',
   DEBUG: parseBool(process.env.DEBUG, false),
@@ -51,8 +58,13 @@ export const env = {
   GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
   GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
+  GROQ_SYSTEM_PROMPT: (process.env.GROQ_SYSTEM_PROMPT ?? '').trim(),
+
   ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID ?? 'pNInz6obpgDQGcFmaJgB',
   ELEVENLABS_MODEL_ID: process.env.ELEVENLABS_MODEL_ID ?? 'eleven_multilingual_v2',
+
+  PYTHON_BIN: process.env.PYTHON_BIN ?? 'python',
+  LOCAL_TTS_VOICE: process.env.LOCAL_TTS_VOICE ?? 'pt-BR-AntonioNeural',
 
   OBSIDIAN_API_URL: (process.env.OBSIDIAN_API_URL ?? 'https://127.0.0.1:27124').replace(/\/+$/, ''),
   OBSIDIAN_ALLOW_SELF_SIGNED: parseBool(process.env.OBSIDIAN_ALLOW_SELF_SIGNED, true),
@@ -61,12 +73,30 @@ export const env = {
 
   HN_MIN_POINTS: parseNumber(process.env.HN_MIN_POINTS, 100),
   HN_LOOKBACK_HOURS: parseNumber(process.env.HN_LOOKBACK_HOURS, 24),
+  HN_INCLUDE_KEYWORDS: parseList(
+    process.env.HN_INCLUDE_KEYWORDS,
+    'ai,llm,gpt,openai,anthropic,claude,gemini,agent,agents,open source,open-source,self-hosted,alternative,launch,show hn,release,cursor,copilot,vibe,vibecoding,github,linux,apple,google,microsoft,nvidia,meta,startup,acquires,acquisition,layoffs,funding,breach,security,rust,python,typescript,javascript,database,postgres,supabase,local,model,chip,quantum',
+  ),
+  HN_EXCLUDE_KEYWORDS: parseList(
+    process.env.HN_EXCLUDE_KEYWORDS,
+    'died,dies,dead,obituary,politics,election,trump,war,lawsuit,court,murder',
+  ),
+
   MIN_RAW_TEXT_LENGTH: parseNumber(process.env.MIN_RAW_TEXT_LENGTH, 50),
   GITHUB_LOOKBACK_DAYS: parseNumber(process.env.GITHUB_LOOKBACK_DAYS, 7),
-  GITHUB_TOPICS: (process.env.GITHUB_TOPICS ?? 'ai-agent,mcp,cursor')
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean),
+  GITHUB_TOPICS: parseList(
+    process.env.GITHUB_TOPICS,
+    'self-hosted,open-source-alternative,vibe-coding,ai-agents,local-llm,mcp',
+  ),
+  GITHUB_MIN_STARS: parseNumber(process.env.GITHUB_MIN_STARS, 50),
+  GITHUB_EXCLUDE_KEYWORDS: parseList(
+    process.env.GITHUB_EXCLUDE_KEYWORDS,
+    'crm,sales,lead,leads,b2b,enterprise,erp,invoice,invoicing,marketing,outreach,cold-email,boilerplate,sdk,wrapper,awesome,homework',
+  ),
+  GITHUB_BOOST_KEYWORDS: parseList(
+    process.env.GITHUB_BOOST_KEYWORDS,
+    'alternative,self-hosted,selfhosted,open-source,free,replace,local,offline',
+  ),
 
   CRON_APPROVAL_SCHEDULE: process.env.CRON_APPROVAL_SCHEDULE ?? '*/10 * * * *',
   SQLITE_DB_PATH: process.env.SQLITE_DB_PATH ?? 'data/content_pool.db',
@@ -75,7 +105,14 @@ export const env = {
 
 export type EnvKey = keyof typeof env;
 
-export function requireEnv(key: 'GROQ_API_KEY' | 'ELEVENLABS_API_KEY' | 'OBSIDIAN_REST_API_KEY' | 'GITHUB_TOKEN'): string {
+export function requireEnv(
+  key:
+    | 'GROQ_API_KEY'
+    | 'GROQ_SYSTEM_PROMPT'
+    | 'ELEVENLABS_API_KEY'
+    | 'OBSIDIAN_REST_API_KEY'
+    | 'GITHUB_TOKEN',
+): string {
   const value = env[key];
   if (isPlaceholder(value)) {
     throw new Error(

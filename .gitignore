@@ -9,6 +9,7 @@ data/*.sqlite
 assets/audio.mp3
 assets/timings.json
 assets/screenshot.png
+assets/.tts_input.txt
 .remotion/
 dist/
 .DS_Store
