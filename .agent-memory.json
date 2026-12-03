@@ -1,20 +1,20 @@
 {
-  "stack": "Node.js v24, TypeScript, Remotion v4, React 19, Python 3.14 (edge-tts, mutagen, ffmpeg), SQLite3, Axios, Groq SDK, ElevenLabs REST, Playwright, node-cron",
+  "stack": "Node.js v24, TypeScript, SQLite3, Axios, Groq SDK, node-cron + Bridge externa para cinematic-engine-lab-2.5d (Remotion)",
   "keyFiles": {
-    "src/config/env.ts": "Configuração tipada .env incluindo GROQ_SYSTEM_PROMPT e filtros de curadoria",
+    "src/config/env.ts": "Configuração tipada .env incluindo ENGINE_25D_ROOT, ENGINE_25D_STORYBOARD_PATH e OUTPUTS_DIR",
     "src/config/http.ts": "FailFastError HTTP 401/403/429 com fechamento limpo do SQLite",
-    "src/ingestion/db.ts": "SQLite content_pool com deduplicação por URL",
+    "src/ingestion/db.ts": "SQLite content_pool com getContentById e deduplicação por URL",
     "src/ingestion/github.ts": "Curadoria GitHub IPv4 (open source, vibecoding, alternativas pagas)",
     "src/ingestion/hackernews.ts": "Curadoria Algolia HN IPv4 de alto impacto",
-    "src/orchestration/cron_approval.ts": "Polling cron #approved -> assets -> render",
+    "src/orchestration/cron_approval.ts": "Polling #approved -> dispatchRenderToEngine -> #published",
     "src/orchestration/elevenlabs.ts": "TTS with-timestamps -> audio.mp3 + timings.json",
-    "src/orchestration/llm.ts": "Parser Storyboard 2.5D + eventos + mapper legado/audio_script",
-    "src/orchestration/obsidian.ts": "Obsidian Local REST API (#pending_review -> #approved -> #published)",
+    "src/orchestration/llm.ts": "Wrapper para engine_bridge/groqDirector",
+    "src/orchestration/obsidian.ts": "Notas Markdown com env_vars + storyboard + payload JSON",
     "src/orchestration/render.ts": "CLI Remotion render + publicação + limpeza de assets",
     "src/orchestration/screenshot.ts": "Playwright headless dark-mode screenshot",
     "src/remotion/MainComposition.tsx": "Palco 3 camadas (Z:-500/0/+200..300) + Flash Cuts + eventos por palavra",
     "src/remotion/Root.tsx": "Composição MainComposition 30fps com calculateMetadata",
-    "src/verify.ts": "Suíte E2E 6 checks (TTS local + render 2.5D + limpeza)",
+    "src/verify.ts": "Suíte E2E (4 checks incluindo render real na engine externa)",
     ".agents/skills/cinematic_engine_2.5d.md": "Regras absolutas da Cinematic Engine 2.5D",
     "scripts/local_tts.py": "Gerador TTS gratuito dev (edge-tts WordBoundary + fallback ffmpeg)",
     "src/ingestion/filters.ts": "Matcher por palavra exata (include/exclude/boost)",
@@ -29,12 +29,19 @@
     "src/remotion/engine/FloatingUI.tsx": "Cards 3D (floating_ui_chat, ui_notification, floating_icon)",
     "src/remotion/engine/PixelCharacter.tsx": "Avatar Pixel Art foreground sincronizado à fala e poses",
     "src/remotion/engine/VFX.tsx": "GlitchOverlay, PixelWipe e GlowParticles determinísticos",
-    "src/remotion/engine/WorkspaceMidground.tsx": "Mesa, luminária glow e monitor 3D midground"
+    "src/remotion/engine/WorkspaceMidground.tsx": "Mesa, luminária glow e monitor 3D midground",
+    "src/engine_bridge/dossier.ts": "Dossiê técnico completo da cinematic-engine-lab-2.5d para o Groq",
+    "src/engine_bridge/engineFiles.ts": "Sobrescrita dinâmica de .env e src/data/mock_storyboard.json na engine externa",
+    "src/engine_bridge/groqDirector.ts": "Geração { env_vars, storyboard } via Groq + normalização Zod-safe (Z-gap >= 40)",
+    "src/engine_bridge/index.ts": "dispatchRenderToEngine, runBridgeFromContentItem e CLI npm run bridge",
+    "src/engine_bridge/renderer.ts": "Subprocesso npm run render:storyboard + movimentação do MP4 para outputs/",
+    "src/engine_bridge/types.ts": "Contratos EngineEnvVars, EngineStoryboardScene e BridgeGroqPayload"
   },
   "decisions": [
     "Fail-Fast 403/429 via src/config/http.ts (zero wait/retry loops); usar axios em vez de fetch nativo no Windows para evitar timeout IPv6; Remotion v4 com staticFile em ./assets e limpeza seletiva de runtime assets.",
     "Storyboard 2.5D schema (camera_action/3d_text_overlay/parallax_asset/asset_content); GROQ_SYSTEM_PROMPT no .env; ENV=development usa edge-tts local (scripts/local_tts.py) com fallback ffmpeg.",
-    "Engine 2.5D completa seguindo .agents/skills/cinematic_engine_2.5d.md (BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, CameraProvider com drifting/shake/camera_events, KineticCaption bouncing 150%); ENGINE_COMPONENT_CATALOG injetado no llm.ts + GROQ_SYSTEM_PROMPT no .env; IPv4 force nas buscas GitHub/HN."
+    "Engine 2.5D completa seguindo .agents/skills/cinematic_engine_2.5d.md (BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, CameraProvider com drifting/shake/camera_events, KineticCaption bouncing 150%); ENGINE_COMPONENT_CATALOG injetado no llm.ts + GROQ_SYSTEM_PROMPT no .env; IPv4 force nas buscas GitHub/HN.",
+    "ContentAITech é estritamente Cérebro/Orquestrador (zero renderização local); toda renderização é delegada via src/engine_bridge para C:/Sens/Design/engines/cinematic-engine-lab-2.5d (env_vars -> .env, storyboard -> mock_storyboard.json, npm run render:storyboard -> move MP4 para outputs/)."
   ],
-  "updatedAt": "2026-12-03T02:26:52.048Z"
+  "updatedAt": "2026-12-03T19:07:45.869Z"
 }
