@@ -117,8 +117,10 @@ A câmera navega de `camera.from` para `camera.to` interpolando `cameraX`, `came
 * `flash-white`: Clarão rápido.
 * `none`: Obrigatório na última cena do vídeo.
 
-## 🎬 DIRETRIZES DE ENQUADRAMENTO
-1. **1 Linha = 1 Cena:** Respeite a quantidade e a ordem exata das linhas do roteiro aprovado. Cada cena dura entre `1.4`s e `3.0`s (`durationInSeconds`).
-2. **O Gancho:** A primeira cena DEVE ter movimento de câmera agressivo e `text.variant: "slam"`.
-3. **Simulação Real:** Se a linha falar de "Prompt", use `PromptInterface` com cursor clicando em `'send'`. Se falar de "Código", use `CodeDiffWindow` ou `VSCodeDracula`. Se falar de comando CLI, use `TerminalWindow`.
-4. **Encerramento (CTA):** A última cena deve usar `transitionOut: "none"` e reforçar o CTA usando a palavra de `REMOTION_APP_CTA_KEYWORD`.
+## 🎬 DIRETRIZES DE ENQUADRAMENTO (MOTION GRAPHICS PESADO)
+1. **1 Linha = 1 Cena:** Respeite a quantidade e a ordem exata das linhas do roteiro aprovado, mantendo as falas intactas. Cada cena dura entre `1.4`s e `3.0`s (`durationInSeconds`) e deve respeitar `Z-GAP >= 40` entre janelas e planos.
+2. **Câmera Viva em Todas as Cenas:** NUNCA deixe câmera estática. Use movimento agressivo de Motion Graphics com variação contínua de `zoom` (`0.9` a `1.2`), `tiltX`/`tiltY` dramáticos e deslocamento de `cameraZ` (ex: `0` -> `400`).
+3. **Catálogo Variado (Mínimo 3 UIs):** É OBRIGATÓRIO variar os componentes visuais usando pelo menos **3 `ui.type` distintos** no vídeo. Não repita apenas `NewsArticleCard` ou `CodeDiffWindow`; explore `TerminalWindow`, `PromptInterface`, `BrowserWindow`, `VSCodeDracula` e demais janelas do catálogo conforme o contexto de cada frase.
+4. **Interações Táteis Reais:** Nas cenas interativas (`PromptInterface`, `BrowserWindow`, `TerminalWindow`), anime estados táteis reais com `loadingStartFrame`, `cursorStart`, `cursorEnd`, `clickTarget` e `clickStartFrame` (ex: cursor clicando em `'send'`).
+5. **Tipografia Cinética & Transições:** Use `text.variant: "slam"` na primeira cena e em palavras de impacto pesado. Alterne `transitionOut` entre `"grid-orange"`, `"flash-white"` e `"cut"` ao longo do vídeo.
+6. **Encerramento (CTA):** Use `transitionOut: "none"` exclusivamente na última cena e reforce o CTA usando a palavra de `REMOTION_APP_CTA_KEYWORD`.

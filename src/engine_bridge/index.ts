@@ -32,6 +32,7 @@ export {
   loadScriptwriterPrompt,
   normalizeStoryboardScenes,
   sanitizeEnvVars,
+  sanitizeSpeechLine,
   syncStoryboardWithAudio,
   validateBridgePayload,
 } from './groqDirector';

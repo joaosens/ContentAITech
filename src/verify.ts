@@ -8,6 +8,7 @@ import {
   loadArtDirectorPrompt,
   loadScriptwriterPrompt,
   normalizeStoryboardScenes,
+  sanitizeSpeechLine,
   syncStoryboardWithAudio,
   validateBridgePayload,
 } from './engine_bridge';
@@ -62,10 +63,20 @@ function testBridgeValidationAndZGapFix(): void {
   const scriptwriterPrompt = loadScriptwriterPrompt();
   assert.ok(scriptwriterPrompt.includes('Hook impactante'), 'groq_scriptwriter.md deve definir Hook impactante');
   assert.ok(scriptwriterPrompt.includes('1.5s'), 'groq_scriptwriter.md deve definir ritmo 1.5s');
+  assert.ok(
+    scriptwriterPrompt.includes('REGRA CRÍTICA PARA TTS'),
+    'groq_scriptwriter.md deve conter REGRA CRÍTICA PARA TTS',
+  );
+  assert.strictEqual(
+    sanitizeSpeechLine('**#1** `Teste` *limpo*!'),
+    '1 Teste limpo!',
+    'sanitizeSpeechLine deve remover markdown sem alterar texto falado',
+  );
 
   const artDirectorPrompt = loadArtDirectorPrompt();
   assert.ok(artDirectorPrompt.includes('NewsArticleCard'), 'groq_art_director.md deve documentar NewsArticleCard');
   assert.ok(artDirectorPrompt.includes('CodeDiffWindow'), 'groq_art_director.md deve documentar CodeDiffWindow');
+  assert.ok(artDirectorPrompt.includes('Motion Graphics'), 'groq_art_director.md deve conter diretrizes de Motion Graphics');
   assert.ok(artDirectorPrompt.includes('env_vars'), 'groq_art_director.md deve documentar env_vars');
   assert.ok(artDirectorPrompt.includes('storyboard'), 'groq_art_director.md deve documentar storyboard');
   assert.ok(

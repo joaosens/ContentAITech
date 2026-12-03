@@ -534,11 +534,19 @@ function createGroqClient(): Groq {
   });
 }
 
+export function sanitizeSpeechLine(line: string): string {
+  return line
+    .replace(/^\s*(?:[-*•]+|\d+[.)])\s+/, '')
+    .replace(/[*#`~_]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parseScriptLines(rawText: string): RawScriptResult {
   const lines = rawText
     .replace(/^```[\s\S]*?\r?\n|```$/gm, '')
     .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
+    .map((line) => sanitizeSpeechLine(line))
     .filter((line) => line.length > 0);
 
   if (lines.length < 2) {
@@ -617,11 +625,17 @@ export async function directStoryboardFromScript(
   const groq = createGroqClient();
 
   const userPrompt = [
-    'Aqui está o roteiro aprovado:',
+    'Aqui está o roteiro aprovado (Etapa 1):',
     rawScript.fullScript,
     '',
     `Referência da notícia (${input.title} | ${input.url ?? 'N/A'}):`,
-    'Sua tarefa é enquadrar CADA linha desse roteiro em uma cena do nosso JSON, respeitando as janelas e a física da engine. O vídeo final deve usar as falas exatas desse roteiro. Retorne EXCLUSIVAMENTE o objeto JSON com `env_vars` e `storyboard`.',
+    'DIREÇÃO DE MOTION GRAPHICS PESADO (OBRIGATÓRIO):',
+    '- Enquadre CADA linha desse roteiro em uma cena própria (1 Linha = 1 Cena), preservando as falas exatas e Z-GAP >= 40.',
+    '- Mantenha movimento contínuo de câmera 2.5D em TODAS as cenas (zoom entre 0.9 e 1.2, tiltX/tiltY dramáticos e cameraZ de 0 até 400).',
+    '- Use pelo menos 3 componentes `ui.type` distintos do catálogo (ex: TerminalWindow, PromptInterface, BrowserWindow, CodeDiffWindow, NewsArticleCard, VSCodeDracula).',
+    '- Anime interações táteis reais (loadingStartFrame, cursorStart, cursorEnd, clickTarget, clickStartFrame) quando aplicável.',
+    '- Aplique `text.variant: "slam"` no hook e palavras de impacto, e alterne `transitionOut` entre `"grid-orange"`, `"flash-white"` e `"cut"` (use `"none"` apenas na última cena).',
+    'Retorne EXCLUSIVAMENTE o objeto JSON com `env_vars` e `storyboard`.',
   ].join('\n');
 
   try {
