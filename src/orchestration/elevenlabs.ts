@@ -70,9 +70,18 @@ export function buildSyntheticTimings(fullText: string, wordsPerSecond = 2.8): T
   };
 }
 
-export async function generateAudioWithTimings(script: VideoScript): Promise<TimingsPayload> {
+export async function generateAudioWithTimings(
+  script: Pick<VideoScript, 'title' | 'hook_audio' | 'body_audio'>,
+  options?: {
+    outAudioPath?: string;
+    outTimingsPath?: string;
+  },
+): Promise<TimingsPayload> {
   const apiKey = requireEnv('ELEVENLABS_API_KEY');
-  const fullText = `${script.hook_audio}\n\n${script.body_audio}`.trim();
+  const fullText = [script.hook_audio, script.body_audio]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join('\n\n')
+    .trim() || script.title;
 
   try {
     const response = await axios.post<ElevenLabsWithTimestampsResponse>(
@@ -102,10 +111,15 @@ export async function generateAudioWithTimings(script: VideoScript): Promise<Tim
     }
 
     const assetsDir = path.resolve(process.cwd(), 'assets');
-    fs.mkdirSync(assetsDir, { recursive: true });
+    const outAudioPath = path.resolve(options?.outAudioPath ?? path.join(assetsDir, 'voice.mp3'));
+    const outTimingsPath = path.resolve(
+      options?.outTimingsPath ?? path.join(path.dirname(outAudioPath), 'timings.json'),
+    );
+    fs.mkdirSync(path.dirname(outAudioPath), { recursive: true });
+    fs.mkdirSync(path.dirname(outTimingsPath), { recursive: true });
 
     const audioBuffer = Buffer.from(response.data.audio_base64, 'base64');
-    fs.writeFileSync(path.join(assetsDir, 'audio.mp3'), audioBuffer);
+    fs.writeFileSync(outAudioPath, audioBuffer);
 
     const words = convertAlignmentToWords(alignment);
     const lastEnd =
@@ -118,9 +132,10 @@ export async function generateAudioWithTimings(script: VideoScript): Promise<Tim
       durationSec: Number((lastEnd + 0.5).toFixed(3)),
       alignment,
       words,
+      engine: 'elevenlabs',
     };
 
-    fs.writeFileSync(path.join(assetsDir, 'timings.json'), JSON.stringify(payload, null, 2), 'utf-8');
+    fs.writeFileSync(outTimingsPath, JSON.stringify(payload, null, 2), 'utf-8');
     return payload;
   } catch (err) {
     failFastOnRateLimit('ElevenLabs API', err);

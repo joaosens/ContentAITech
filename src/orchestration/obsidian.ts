@@ -127,6 +127,22 @@ function extractFrontmatterField(markdown: string, key: string): string | undefi
   return match[1].trim().replace(/^["']|["']$/g, '');
 }
 
+function extractTitleFromMarkdown(markdown: string, vaultPath: string): string {
+  const headingMatch = markdown.match(/^#\s+(.+)$/m);
+  if (headingMatch?.[1]) {
+    return headingMatch[1].trim();
+  }
+  const stem = vaultPath.split('/').pop() ?? 'obsidian-note';
+  return stem.replace(/\.md$/i, '').replace(/[-_]+/g, ' ').trim();
+}
+
+function stripFrontmatterAndTags(markdown: string): string {
+  const withoutFrontmatter = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  return withoutFrontmatter
+    .replace(/(^|\s)#(?:approved|pending_review|published)\b/g, '$1')
+    .trim();
+}
+
 export function parseApprovedMarkdown(vaultPath: string, markdown: string): ObsidianNote | null {
   const hasApprovedTag = /(^|\s)#approved(\s|$)/m.test(markdown);
   const hasPublishedTag = /(^|\s)#published(\s|$)/m.test(markdown);
@@ -137,21 +153,29 @@ export function parseApprovedMarkdown(vaultPath: string, markdown: string): Obsi
   const markerIdx = markdown.indexOf(SCRIPT_JSON_MARKER);
   const searchRegion = markerIdx >= 0 ? markdown.slice(markerIdx) : markdown;
   const jsonMatch = searchRegion.match(/```json\r?\n([\s\S]*?)\r?\n```/);
-  if (!jsonMatch) {
-    throw new Error(`Nota aprovada "${vaultPath}" não contém bloco JSON de roteiro.`);
-  }
 
-  const rawJson: unknown = JSON.parse(jsonMatch[1]);
-  const script = validateVideoScript(rawJson);
+  let script: VideoScript | undefined;
+  if (jsonMatch) {
+    const rawJson: unknown = JSON.parse(jsonMatch[1]);
+    script = validateVideoScript(rawJson);
+  }
 
   const contentIdRaw = extractFrontmatterField(markdown, 'content_id');
   const contentId = contentIdRaw && Number(contentIdRaw) > 0 ? Number(contentIdRaw) : undefined;
   const sourceUrl = extractFrontmatterField(markdown, 'source_url') ?? '';
+  const title = script?.title ?? extractTitleFromMarkdown(markdown, vaultPath);
+  const rawBody = stripFrontmatterAndTags(markdown);
+
+  if (!script && rawBody.length === 0) {
+    throw new Error(`Nota aprovada "${vaultPath}" não contém conteúdo nem bloco JSON de roteiro.`);
+  }
 
   return {
     path: vaultPath,
     contentId,
     sourceUrl,
+    title,
+    rawBody,
     script,
     rawMarkdown: markdown,
   };

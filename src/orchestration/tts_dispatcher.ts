@@ -1,17 +1,25 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { env } from '../config/env';
-import type { TimingsPayload, VideoScript } from '../types';
+import { env, isPlaceholder } from '../config/env';
+import type { BridgeGroqPayload, TimingsPayload, VideoScript } from '../types';
 import { generateAudioWithTimings } from './elevenlabs';
+import { transcribeAudioWithWhisper } from './whisper';
 
-export async function runLocalTts(fullText: string): Promise<TimingsPayload> {
+export async function runLocalTts(
+  fullText: string,
+  outAudioPath?: string,
+  outTimingsPath?: string,
+): Promise<TimingsPayload> {
   const assetsDir = path.resolve(process.cwd(), 'assets');
-  fs.mkdirSync(assetsDir, { recursive: true });
+  const resolvedAudio = path.resolve(outAudioPath ?? path.join(assetsDir, 'voice.mp3'));
+  const resolvedTimings = path.resolve(
+    outTimingsPath ?? path.join(path.dirname(resolvedAudio), 'timings.json'),
+  );
+  fs.mkdirSync(path.dirname(resolvedAudio), { recursive: true });
+  fs.mkdirSync(path.dirname(resolvedTimings), { recursive: true });
 
-  const tempTextFile = path.join(assetsDir, '.tts_input.txt');
-  const outAudioFile = path.join(assetsDir, 'audio.mp3');
-  const outTimingsFile = path.join(assetsDir, 'timings.json');
+  const tempTextFile = path.join(path.dirname(resolvedAudio), '.tts_input.txt');
   const scriptPath = path.resolve(process.cwd(), 'scripts/local_tts.py');
 
   fs.writeFileSync(tempTextFile, fullText, 'utf-8');
@@ -25,9 +33,9 @@ export async function runLocalTts(fullText: string): Promise<TimingsPayload> {
           '--text-file',
           tempTextFile,
           '--out-audio',
-          outAudioFile,
+          resolvedAudio,
           '--out-timings',
-          outTimingsFile,
+          resolvedTimings,
           '--voice',
           env.LOCAL_TTS_VOICE,
         ],
@@ -67,13 +75,13 @@ export async function runLocalTts(fullText: string): Promise<TimingsPayload> {
       });
     });
 
-    if (!fs.existsSync(outAudioFile) || !fs.existsSync(outTimingsFile)) {
-      throw new Error('local_tts.py não gerou assets/audio.mp3 ou assets/timings.json.');
+    if (!fs.existsSync(resolvedAudio) || !fs.existsSync(resolvedTimings)) {
+      throw new Error(`local_tts.py não gerou "${resolvedAudio}" ou "${resolvedTimings}".`);
     }
 
-    const parsed = JSON.parse(fs.readFileSync(outTimingsFile, 'utf-8')) as TimingsPayload;
+    const parsed = JSON.parse(fs.readFileSync(resolvedTimings, 'utf-8')) as TimingsPayload;
     if (!Array.isArray(parsed.words) || typeof parsed.durationSec !== 'number' || parsed.durationSec <= 0) {
-      throw new Error('assets/timings.json gerado pelo local_tts.py é inválido.');
+      throw new Error(`"${resolvedTimings}" gerado pelo local_tts.py é inválido.`);
     }
 
     return parsed;
@@ -84,14 +92,74 @@ export async function runLocalTts(fullText: string): Promise<TimingsPayload> {
   }
 }
 
-export async function generateNarration(script: VideoScript): Promise<TimingsPayload> {
+export interface VoiceGenerationResult {
+  audioPath: string;
+  timingsPath: string;
+  timings: TimingsPayload;
+  whisperUsed: boolean;
+}
+
+/**
+ * Gera `voice.mp3` (ElevenLabs em produção ou `local_tts.py` em dev) e
+ * executa transcrição/timestamps via Groq Whisper quando habilitado.
+ */
+export async function generateVoiceAndTimings(
+  script: Pick<BridgeGroqPayload, 'title' | 'hook_audio' | 'body_audio'>,
+  options?: {
+    outputDir?: string;
+    useWhisper?: boolean;
+  },
+): Promise<VoiceGenerationResult> {
+  const baseDir = path.resolve(process.cwd(), options?.outputDir ?? 'assets');
+  const audioPath = path.join(baseDir, 'voice.mp3');
+  const timingsPath = path.join(baseDir, 'timings.json');
+
+  const fullText = [script.hook_audio, script.body_audio]
+    .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+    .join('\n\n')
+    .trim() || script.title;
+
+  let ttsTimings: TimingsPayload;
   if (env.ENV === 'development') {
     console.log(
       '[tts] ENV=development -> TTS local (scripts/local_tts.py), ElevenLabs NÃO será chamada.',
     );
-    const fullText = `${script.hook_audio}\n\n${script.body_audio}`.trim();
-    return runLocalTts(fullText);
+    ttsTimings = await runLocalTts(fullText, audioPath, timingsPath);
+  } else {
+    ttsTimings = await generateAudioWithTimings(script, {
+      outAudioPath: audioPath,
+      outTimingsPath: timingsPath,
+    });
   }
 
-  return generateAudioWithTimings(script);
+  let finalTimings = ttsTimings;
+  let whisperUsed = false;
+
+  const shouldAttemptWhisper =
+    options?.useWhisper !== false &&
+    env.WHISPER_ENABLED &&
+    !isPlaceholder(env.GROQ_API_KEY) &&
+    ttsTimings.engine !== 'ffmpeg-silent-fallback';
+
+  if (shouldAttemptWhisper) {
+    const whisperResult = await transcribeAudioWithWhisper(audioPath, {
+      fallbackTimings: ttsTimings,
+    });
+    finalTimings = whisperResult.timings;
+    whisperUsed = whisperResult.engine === 'groq-whisper';
+  }
+
+  fs.writeFileSync(timingsPath, JSON.stringify(finalTimings, null, 2), 'utf-8');
+
+  return {
+    audioPath,
+    timingsPath,
+    timings: finalTimings,
+    whisperUsed,
+  };
+}
+
+export async function generateNarration(script: VideoScript): Promise<TimingsPayload> {
+  const { timings } = await generateVoiceAndTimings(script);
+  return timings;
 }

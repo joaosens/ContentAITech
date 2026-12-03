@@ -3,8 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { env } from './config/env';
 import {
+  buildEngineStoryboardConfig,
   dispatchRenderToEngine,
+  loadGroqSystemPrompt,
   normalizeStoryboardScenes,
+  syncStoryboardWithAudio,
   validateBridgePayload,
 } from './engine_bridge';
 import { runIngestion } from './ingestion';
@@ -55,7 +58,23 @@ function testBridgeValidationAndZGapFix(): void {
   const wrappedScenes = normalizeStoryboardScenes({ scenes: rawPayload.storyboard }, 'Fallback');
   assert.equal(wrappedScenes.length, 1);
 
-  console.log('[verify] 1/4 Bridge schema + correção automática de Z-gap OK');
+  const systemPrompt = loadGroqSystemPrompt();
+  assert.ok(systemPrompt.includes('NewsArticleCard'), 'groq_system_prompt.md deve documentar NewsArticleCard');
+  assert.ok(systemPrompt.includes('CodeDiffWindow'), 'groq_system_prompt.md deve documentar CodeDiffWindow');
+  assert.ok(systemPrompt.includes('voice.mp3'), 'groq_system_prompt.md deve documentar voice.mp3');
+  assert.ok(
+    systemPrompt.includes('REMOTION_APP_OUTPUT_FILENAME'),
+    'groq_system_prompt.md deve documentar REMOTION_APP_OUTPUT_FILENAME',
+  );
+
+  const baseConfig = buildEngineStoryboardConfig(validated);
+  const syncedConfig = syncStoryboardWithAudio(baseConfig, 6.5, 'audio/voice.mp3');
+  const syncedTotal = syncedConfig.scenes.reduce((sum, s) => sum + s.durationInSeconds, 0);
+  assert.ok(syncedTotal >= 6.49, `Duração sincronizada (${syncedTotal}s) deve cobrir o áudio (6.5s)`);
+  assert.equal(syncedConfig.audio?.src, 'audio/voice.mp3');
+  assert.equal(syncedConfig.audio?.durationInSeconds, 6.5);
+
+  console.log('[verify] 1/4 Bridge schema + groq_system_prompt.md + syncStoryboardWithAudio OK');
 }
 
 function testObsidianRoundtrip(): void {
@@ -104,10 +123,27 @@ function testObsidianRoundtrip(): void {
   const parsed = parseApprovedMarkdown('SensLabs/Vault/test.md', approvedMd);
   assert.ok(parsed !== null);
   assert.equal(parsed.contentId, 42);
+  assert.ok(parsed.script !== undefined);
   assert.equal(parsed.script.env_vars.REMOTION_APP_OUTPUT_FILENAME, 'episodio-bridge.mp4');
   assert.equal(parsed.script.storyboard[0].ui.type, 'NewsArticleCard');
 
-  console.log('[verify] 2/4 Obsidian Markdown roundtrip OK');
+  const rawEditorialMd = [
+    '---',
+    'source_url: "https://github.com/senslabs/example"',
+    '---',
+    '#approved',
+    '',
+    '# Novo Runtime Local 2.5D',
+    '',
+    'Ferramenta open source para rodar agentes locais sem custo de nuvem.',
+  ].join('\n');
+  const parsedRaw = parseApprovedMarkdown('SensLabs/Vault/raw-editorial.md', rawEditorialMd);
+  assert.ok(parsedRaw !== null);
+  assert.equal(parsedRaw.script, undefined);
+  assert.equal(parsedRaw.title, 'Novo Runtime Local 2.5D');
+  assert.ok(parsedRaw.rawBody.includes('agentes locais'));
+
+  console.log('[verify] 2/4 Obsidian Markdown roundtrip (JSON + editorial bruto) OK');
 }
 
 async function testLiveIngestion(): Promise<void> {
@@ -138,12 +174,16 @@ async function testLiveIngestion(): Promise<void> {
 async function testExternalEngineBridgeSubprocess(): Promise<void> {
   const engineEnvPath = path.resolve(env.ENGINE_25D_ROOT, '.env');
   const storyboardPath = path.resolve(env.ENGINE_25D_STORYBOARD_PATH);
+  const engineAudioPath = path.resolve(env.ENGINE_25D_AUDIO_PATH);
 
   const hadEngineEnv = fs.existsSync(engineEnvPath);
   const originalEngineEnv = hadEngineEnv ? fs.readFileSync(engineEnvPath, 'utf-8') : null;
   const originalStoryboard = fs.readFileSync(storyboardPath, 'utf-8');
+  const hadEngineAudio = fs.existsSync(engineAudioPath);
+  const originalEngineAudio = hadEngineAudio ? fs.readFileSync(engineAudioPath) : null;
 
   let renderedFilePath: string | null = null;
+  let handoffDirToClean: string | null = null;
 
   try {
     const testPayload: BridgeGroqPayload = validateBridgePayload({
@@ -256,8 +296,27 @@ async function testExternalEngineBridgeSubprocess(): Promise<void> {
       ],
     });
 
-    const result = await dispatchRenderToEngine(testPayload);
+    const result = await dispatchRenderToEngine(testPayload, { useWhisper: false });
     renderedFilePath = result.outputFilePath;
+    handoffDirToClean = result.handoffDir;
+
+    assert.ok(result.engineAudioPath, 'engineAudioPath deve estar preenchido após o handoff');
+    assert.ok(
+      fs.existsSync(result.engineAudioPath),
+      `voice.mp3 não encontrado na engine externa: ${result.engineAudioPath}`,
+    );
+    assert.ok(
+      fs.existsSync(path.join(result.handoffDir, '.env')),
+      'assets/handoff/.env deve existir',
+    );
+    assert.ok(
+      fs.existsSync(path.join(result.handoffDir, 'mock_storyboard.json')),
+      'assets/handoff/mock_storyboard.json deve existir',
+    );
+    assert.ok(
+      fs.existsSync(path.join(result.handoffDir, 'voice.mp3')),
+      'assets/handoff/voice.mp3 deve existir',
+    );
 
     assert.ok(fs.existsSync(result.outputFilePath), `Arquivo não encontrado em outputs/: ${result.outputFilePath}`);
     const stats = fs.statSync(result.outputFilePath);
@@ -266,15 +325,25 @@ async function testExternalEngineBridgeSubprocess(): Promise<void> {
       result.outputFilePath.toLowerCase().includes(`${path.sep}outputs${path.sep}`),
       'MP4 deve estar dentro de ContentAITech/outputs/',
     );
-    console.log(`[verify] 4/4 External Engine Bridge subprocess OK (${stats.size} bytes -> ${result.filename})`);
+    console.log(
+      `[verify] 4/4 External Engine Bridge (3-file handoff + voice.mp3 + MP4) OK (${stats.size} bytes -> ${result.filename})`,
+    );
   } finally {
     if (renderedFilePath && fs.existsSync(renderedFilePath)) {
       fs.unlinkSync(renderedFilePath);
+    }
+    if (handoffDirToClean && fs.existsSync(handoffDirToClean)) {
+      fs.rmSync(handoffDirToClean, { recursive: true, force: true });
     }
     if (hadEngineEnv && originalEngineEnv !== null) {
       fs.writeFileSync(engineEnvPath, originalEngineEnv, 'utf-8');
     } else if (!hadEngineEnv && fs.existsSync(engineEnvPath)) {
       fs.unlinkSync(engineEnvPath);
+    }
+    if (hadEngineAudio && originalEngineAudio !== null) {
+      fs.writeFileSync(engineAudioPath, originalEngineAudio);
+    } else if (!hadEngineAudio && fs.existsSync(engineAudioPath)) {
+      fs.unlinkSync(engineAudioPath);
     }
     fs.writeFileSync(storyboardPath, originalStoryboard, 'utf-8');
   }

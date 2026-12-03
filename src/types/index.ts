@@ -43,6 +43,8 @@ export interface ObsidianNote {
   path: string;
   contentId?: number;
   sourceUrl: string;
-  script: VideoScript;
+  title: string;
+  rawBody: string;
+  script?: VideoScript;
   rawMarkdown: string;
 }

@@ -35,6 +35,9 @@ export interface EngineEnvVars {
   REMOTION_APP_CTA_KEYWORD: string;
   REMOTION_APP_SPRING_SPEED: string;
   REMOTION_APP_ENABLE_HEAVY_PARTICLES: 'true' | 'false';
+  REMOTION_APP_SHOW_TELEMETRY?: 'true' | 'false';
+  REMOTION_APP_AUDIO_SRC?: string;
+  REMOTION_APP_AUDIO_VOLUME?: string;
   REMOTION_APP_OUTPUT_FILENAME: string;
 }
 
@@ -130,12 +133,20 @@ export interface EngineStoryboardScene {
   transitionOut: EngineTransitionOut;
 }
 
+export interface EngineStoryboardAudio {
+  src: string;
+  volume: number;
+  startFromFrame: number;
+  durationInSeconds?: number;
+}
+
 export interface EngineStoryboardConfig {
   title: string;
   fps: number;
   width: number;
   height: number;
   perspective: number;
+  audio?: EngineStoryboardAudio;
   scenes: EngineStoryboardScene[];
 }
 
@@ -152,6 +163,10 @@ export interface BridgeRenderResult {
   filename: string;
   engineEnvPath: string;
   engineStoryboardPath: string;
+  engineAudioPath?: string;
+  handoffDir: string;
   sceneCount: number;
   totalDurationSec: number;
+  audioDurationSec?: number;
+  whisperUsed: boolean;
 }

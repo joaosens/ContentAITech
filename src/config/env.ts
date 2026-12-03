@@ -59,6 +59,10 @@ export const env = {
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
   GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
   GROQ_SYSTEM_PROMPT: (process.env.GROQ_SYSTEM_PROMPT ?? '').trim(),
+  GROQ_SYSTEM_PROMPT_PATH: (process.env.GROQ_SYSTEM_PROMPT_PATH ?? 'groq_system_prompt.md').trim(),
+  GROQ_WHISPER_MODEL: (process.env.GROQ_WHISPER_MODEL ?? 'whisper-large-v3-turbo').trim(),
+  GROQ_WHISPER_LANGUAGE: (process.env.GROQ_WHISPER_LANGUAGE ?? 'pt').trim(),
+  WHISPER_ENABLED: parseBool(process.env.WHISPER_ENABLED, true),
 
   ENGINE_25D_ROOT:
     (process.env.ENGINE_25D_ROOT ?? 'C:/Sens/Design/engines/cinematic-engine-lab-2.5d').trim(),
@@ -66,6 +70,11 @@ export const env = {
     process.env.ENGINE_25D_STORYBOARD_PATH ??
     'C:/Sens/Design/engines/cinematic-engine-lab-2.5d/src/data/mock_storyboard.json'
   ).trim(),
+  ENGINE_25D_AUDIO_PATH: (
+    process.env.ENGINE_25D_AUDIO_PATH ??
+    'C:/Sens/Design/engines/cinematic-engine-lab-2.5d/public/audio/voice.mp3'
+  ).trim(),
+  HANDOFF_DIR: (process.env.HANDOFF_DIR ?? 'assets/handoff').trim(),
   OUTPUTS_DIR: (process.env.OUTPUTS_DIR ?? 'outputs').trim(),
 
   ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID ?? 'pNInz6obpgDQGcFmaJgB',

@@ -1,10 +1,21 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { env } from '../config/env';
 import { FailFastError } from '../config/http';
 import { closeDb, getNextPendingItem, initDb, updateContentStatus } from '../ingestion/db';
+import { generateVoiceAndTimings } from '../orchestration/tts_dispatcher';
 import type { ContentItem } from '../types';
-import { writeEngineEnvFile, writeEngineStoryboardFile } from './engineFiles';
-import { buildEngineStoryboardConfig, generateBridgePayload } from './groqDirector';
+import {
+  copyVoiceAudioToEngine,
+  writeEngineEnvFile,
+  writeEngineStoryboardFile,
+  writeLocalHandoffBundle,
+} from './engineFiles';
+import {
+  buildEngineStoryboardConfig,
+  generateBridgePayload,
+  syncStoryboardWithAudio,
+} from './groqDirector';
 import { moveRenderedVideoToOutputs, triggerEngineRender } from './renderer';
 import type { BridgeGroqPayload, BridgeRenderResult } from './types';
 
@@ -14,29 +25,86 @@ export {
   buildEngineStoryboardConfig,
   extractFailedGeneration,
   generateBridgePayload,
+  loadGroqSystemPrompt,
   normalizeStoryboardScenes,
   sanitizeEnvVars,
+  syncStoryboardWithAudio,
   validateBridgePayload,
 } from './groqDirector';
-export { formatEngineEnvContent, writeEngineEnvFile, writeEngineStoryboardFile } from './engineFiles';
+export {
+  copyVoiceAudioToEngine,
+  formatEngineEnvContent,
+  writeEngineEnvFile,
+  writeEngineStoryboardFile,
+  writeLocalHandoffBundle,
+} from './engineFiles';
 export { moveRenderedVideoToOutputs, triggerEngineRender } from './renderer';
+
+export interface DispatchRenderOptions {
+  voiceAudioPath?: string;
+  audioDurationSec?: number;
+  skipAudioGeneration?: boolean;
+  useWhisper?: boolean;
+}
 
 export async function dispatchRenderToEngine(
   payload: BridgeGroqPayload,
+  options?: DispatchRenderOptions,
 ): Promise<BridgeRenderResult> {
   console.log(`[engine_bridge] Despachando renderização para "${payload.title}"...`);
 
-  const engineEnvPath = writeEngineEnvFile(payload.env_vars, env.ENGINE_25D_ROOT);
-  const storyboardConfig = buildEngineStoryboardConfig(payload);
+  const envVars = {
+    ...payload.env_vars,
+    REMOTION_APP_SHOW_TELEMETRY: payload.env_vars.REMOTION_APP_SHOW_TELEMETRY ?? 'false',
+  };
+
+  let voiceAudioPath = options?.voiceAudioPath ? path.resolve(options.voiceAudioPath) : undefined;
+  let audioDurationSec = options?.audioDurationSec;
+  let whisperUsed = false;
+
+  if (!voiceAudioPath && !options?.skipAudioGeneration) {
+    const voiceResult = await generateVoiceAndTimings(payload, {
+      useWhisper: options?.useWhisper,
+    });
+    voiceAudioPath = voiceResult.audioPath;
+    audioDurationSec = voiceResult.timings.durationSec;
+    whisperUsed = voiceResult.whisperUsed;
+  }
+
+  let storyboardConfig = buildEngineStoryboardConfig(payload);
+  if (voiceAudioPath && fs.existsSync(voiceAudioPath)) {
+    const effectiveDuration =
+      audioDurationSec ??
+      storyboardConfig.scenes.reduce((sum, s) => sum + s.durationInSeconds, 0);
+    storyboardConfig = syncStoryboardWithAudio(
+      storyboardConfig,
+      effectiveDuration,
+      'audio/voice.mp3',
+    );
+    envVars.REMOTION_APP_AUDIO_SRC = 'audio/voice.mp3';
+    envVars.REMOTION_APP_AUDIO_VOLUME = envVars.REMOTION_APP_AUDIO_VOLUME ?? '1.0';
+  }
+
+  const handoff = writeLocalHandoffBundle({
+    envVars,
+    storyboardConfig,
+    voiceAudioPath,
+  });
+
+  const engineEnvPath = writeEngineEnvFile(envVars, env.ENGINE_25D_ROOT);
   const engineStoryboardPath = writeEngineStoryboardFile(
     storyboardConfig,
     env.ENGINE_25D_STORYBOARD_PATH,
   );
+  const engineAudioPath =
+    voiceAudioPath && fs.existsSync(voiceAudioPath)
+      ? copyVoiceAudioToEngine(voiceAudioPath, env.ENGINE_25D_AUDIO_PATH)
+      : undefined;
 
-  await triggerEngineRender(payload.env_vars, env.ENGINE_25D_ROOT);
+  await triggerEngineRender(envVars, env.ENGINE_25D_ROOT);
 
   const outputFilePath = moveRenderedVideoToOutputs(
-    payload.env_vars.REMOTION_APP_OUTPUT_FILENAME,
+    envVars.REMOTION_APP_OUTPUT_FILENAME,
     env.ENGINE_25D_ROOT,
     env.OUTPUTS_DIR,
   );
@@ -51,8 +119,14 @@ export async function dispatchRenderToEngine(
     filename: path.basename(outputFilePath),
     engineEnvPath,
     engineStoryboardPath,
+    ...(engineAudioPath ? { engineAudioPath } : {}),
+    handoffDir: handoff.handoffDir,
     sceneCount: storyboardConfig.scenes.length,
     totalDurationSec: Number(totalDurationSec.toFixed(2)),
+    ...(audioDurationSec !== undefined
+      ? { audioDurationSec: Number(audioDurationSec.toFixed(2)) }
+      : {}),
+    whisperUsed,
   };
 }
 

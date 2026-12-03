@@ -1,5 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import Groq from 'groq-sdk';
-import { env, requireEnv } from '../config/env';
+import { env, isPlaceholder, requireEnv } from '../config/env';
 import { failFastOnRateLimit } from '../config/http';
 import { ENGINE_25D_DOSSIER } from './dossier';
 import type {
@@ -107,6 +109,15 @@ export function sanitizeEnvVars(raw: unknown, titleSlug: string): EngineEnvVars 
   const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const speedNum = Math.min(4.0, Math.max(0.2, coercePositive(obj.REMOTION_APP_SPRING_SPEED, 1.0)));
   const heavyRaw = String(obj.REMOTION_APP_ENABLE_HEAVY_PARTICLES ?? 'true').trim().toLowerCase();
+  const telemetryRaw = String(obj.REMOTION_APP_SHOW_TELEMETRY ?? 'false').trim().toLowerCase();
+  const audioSrcRaw =
+    typeof obj.REMOTION_APP_AUDIO_SRC === 'string'
+      ? obj.REMOTION_APP_AUDIO_SRC.trim().replace(/\\/g, '/').replace(/^\/+/, '')
+      : '';
+  const audioVolNum = Math.min(
+    2.0,
+    Math.max(0, Number.isFinite(Number(obj.REMOTION_APP_AUDIO_VOLUME)) ? Number(obj.REMOTION_APP_AUDIO_VOLUME) : 1.0),
+  );
 
   return {
     ENV: 'production',
@@ -134,6 +145,11 @@ export function sanitizeEnvVars(raw: unknown, titleSlug: string): EngineEnvVars 
         : 'SKILL',
     REMOTION_APP_SPRING_SPEED: speedNum.toFixed(2).replace(/\.00$/, '.0'),
     REMOTION_APP_ENABLE_HEAVY_PARTICLES: heavyRaw === 'false' || heavyRaw === '0' ? 'false' : 'true',
+    REMOTION_APP_SHOW_TELEMETRY: telemetryRaw === 'true' || telemetryRaw === '1' ? 'true' : 'false',
+    ...(audioSrcRaw ? { REMOTION_APP_AUDIO_SRC: audioSrcRaw } : {}),
+    ...(obj.REMOTION_APP_AUDIO_VOLUME !== undefined
+      ? { REMOTION_APP_AUDIO_VOLUME: audioVolNum.toFixed(2).replace(/\.00$/, '.0') }
+      : {}),
     REMOTION_APP_OUTPUT_FILENAME: sanitizeOutputFilename(obj.REMOTION_APP_OUTPUT_FILENAME, titleSlug),
   };
 }
@@ -348,6 +364,73 @@ export function buildEngineStoryboardConfig(payload: BridgeGroqPayload): EngineS
   };
 }
 
+/**
+ * Re-escala proporcionalmente as durações das cenas para cobrir a duração real
+ * da narração (`voice.mp3`) e anexa o bloco `audio` esperado pela engine.
+ */
+export function syncStoryboardWithAudio(
+  config: EngineStoryboardConfig,
+  audioDurationSec: number,
+  audioSrc = 'audio/voice.mp3',
+): EngineStoryboardConfig {
+  const normalizedAudioSrc = audioSrc.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+  const targetTotalSec = Number(Math.max(2.0, audioDurationSec).toFixed(2));
+  const currentTotalSec = config.scenes.reduce((sum, s) => sum + s.durationInSeconds, 0);
+
+  let syncedScenes = config.scenes.map((scene) => ({ ...scene }));
+
+  if (syncedScenes.length > 0 && currentTotalSec > 0 && targetTotalSec > currentTotalSec) {
+    const ratio = targetTotalSec / currentTotalSec;
+    let accumulated = 0;
+
+    syncedScenes = syncedScenes.map((scene, idx) => {
+      if (idx === syncedScenes.length - 1) {
+        const remaining = Math.max(1.5, Number((targetTotalSec - accumulated).toFixed(2)));
+        return { ...scene, durationInSeconds: remaining };
+      }
+      const scaled = Math.max(1.5, Number((scene.durationInSeconds * ratio).toFixed(2)));
+      accumulated += scaled;
+      return { ...scene, durationInSeconds: scaled };
+    });
+  }
+
+  return {
+    ...config,
+    audio: {
+      src: normalizedAudioSrc,
+      volume: 1.0,
+      startFromFrame: 0,
+      durationInSeconds: targetTotalSec,
+    },
+    scenes: syncedScenes,
+  };
+}
+
+/**
+ * Carrega o `groq_system_prompt.md` da raiz do ContentAITech (prioritário),
+ * combinando com eventual prefixo editorial de `GROQ_SYSTEM_PROMPT` ou
+ * caindo para o dossiê embutido quando o arquivo não estiver presente.
+ */
+export function loadGroqSystemPrompt(): string {
+  const candidatePaths = [
+    path.resolve(process.cwd(), env.GROQ_SYSTEM_PROMPT_PATH),
+    path.resolve(__dirname, '../..', env.GROQ_SYSTEM_PROMPT_PATH),
+  ];
+
+  const foundPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
+  const hasEnvPrompt = !isPlaceholder(env.GROQ_SYSTEM_PROMPT);
+
+  if (foundPath) {
+    const filePrompt = fs.readFileSync(foundPath, 'utf-8').trim();
+    if (filePrompt.length > 0) {
+      return hasEnvPrompt ? `${env.GROQ_SYSTEM_PROMPT}\n\n${filePrompt}` : filePrompt;
+    }
+  }
+
+  const fallbackPrefix = hasEnvPrompt ? env.GROQ_SYSTEM_PROMPT : requireEnv('GROQ_SYSTEM_PROMPT');
+  return `${fallbackPrefix}\n\n${ENGINE_25D_DOSSIER}`;
+}
+
 export function extractFailedGeneration(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
   const errObj = err as {
@@ -371,8 +454,7 @@ export async function generateBridgePayload(input: {
   raw_text: string;
 }): Promise<BridgeGroqPayload> {
   const apiKey = requireEnv('GROQ_API_KEY');
-  const envPrompt = requireEnv('GROQ_SYSTEM_PROMPT');
-  const systemPrompt = `${envPrompt}\n\n${ENGINE_25D_DOSSIER}`;
+  const systemPrompt = loadGroqSystemPrompt();
 
   const groq = new Groq({
     apiKey,

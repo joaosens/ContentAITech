@@ -7,8 +7,10 @@ data/*.db
 data/*.db-*
 data/*.sqlite
 assets/audio.mp3
+assets/voice.mp3
 assets/timings.json
 assets/screenshot.png
 assets/.tts_input.txt
+assets/handoff/
 dist/
 .DS_Store

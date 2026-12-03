@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { env } from '../config/env';
 import { FailFastError } from '../config/http';
-import { dispatchRenderToEngine } from '../engine_bridge';
+import { dispatchRenderToEngine, generateBridgePayload } from '../engine_bridge';
 import { closeDb, getContentById, initDb, updateContentStatus } from '../ingestion/db';
 import { findApprovedNotes, markNoteAsPublished } from './obsidian';
 
@@ -47,7 +47,17 @@ export async function processApprovedNotes(): Promise<number> {
         await updateContentStatus(note.contentId, 'approved', note.path);
       }
 
-      const renderResult = await dispatchRenderToEngine(note.script);
+      const payload =
+        note.script ??
+        (await generateBridgePayload({
+          id: note.contentId,
+          source: 'obsidian',
+          title: note.title,
+          url: note.sourceUrl,
+          raw_text: note.rawBody,
+        }));
+
+      const renderResult = await dispatchRenderToEngine(payload);
 
       await markNoteAsPublished(note.path);
       if (note.contentId !== undefined) {
@@ -56,7 +66,7 @@ export async function processApprovedNotes(): Promise<number> {
 
       processedCount += 1;
       console.log(
-        `[cron_approval] Pipeline concluído para "${note.script.title}" -> "${renderResult.outputFilePath}".`,
+        `[cron_approval] Pipeline concluído para "${payload.title}" -> "${renderResult.outputFilePath}".`,
       );
     }
 
