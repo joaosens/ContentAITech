@@ -3,10 +3,10 @@ import path from 'node:path';
 import cron from 'node-cron';
 import { env } from '../config/env';
 import { FailFastError } from '../config/http';
-import { closeDb, initDb, updateContentStatus } from '../ingestion/db';
+import { closeDb, getContentById, initDb, updateContentStatus } from '../ingestion/db';
 import type { RenderPayload } from '../types';
 import { findApprovedNotes } from './obsidian';
-import { renderAndFinalize } from './render';
+import { cleanRuntimeAssets, renderAndFinalize } from './render';
 import { captureDarkScreenshot } from './screenshot';
 import { generateNarration } from './tts_dispatcher';
 
@@ -38,7 +38,35 @@ export async function processApprovedNotes(): Promise<number> {
     for (const note of notes) {
       console.log(`[cron_approval] Nota aprovada detectada: ${note.path}`);
 
+      // Limpa quaisquer assets residuais antes de gerar os do item atual
+      await cleanRuntimeAssets();
+
+      // Garante pareamento estrito entre nota Obsidian e linha no SQLite
+      if (note.contentId !== undefined) {
+        const dbRow = await getContentById(note.contentId);
+        if (!dbRow) {
+          console.error(
+            `[cron_approval] Dropando "${note.path}": contentId #${note.contentId} não encontrado no SQLite.`,
+          );
+          continue;
+        }
+        if (note.sourceUrl && dbRow.url !== note.sourceUrl) {
+          console.error(
+            `[cron_approval] Dropando "${note.path}": URL divergente (DB="${dbRow.url}" vs Nota="${note.sourceUrl}").`,
+          );
+          continue;
+        }
+      }
+
       const timings = await generateNarration(note.script);
+      const expectedText = `${note.script.hook_audio}\n\n${note.script.body_audio}`.trim();
+      if ((timings.fullText ?? '').trim() !== expectedText) {
+        console.error(
+          `[cron_approval] Dropando "${note.path}": timings.json não corresponde ao áudio do roteiro.`,
+        );
+        await cleanRuntimeAssets();
+        continue;
+      }
 
       const screenshotScene = note.script.storyboard.find(
         (scene) => scene.parallax_asset === 'browser_screenshot',

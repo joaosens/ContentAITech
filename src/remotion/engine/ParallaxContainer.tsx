@@ -14,8 +14,8 @@ export const ParallaxContainer: React.FC<ParallaxContainerProps> = ({
 }) => {
   const camera = useCamera();
   const scaleCompensation = (1000 - depth) / 1000;
-  // Background (negative depth) drifts slowly; foreground (positive depth) moves faster
-  const parallaxFactor = -depth / 1800;
+  // Background (negative depth) drifts slowly relative to foreground (+depth)
+  const parallaxFactor = -depth / 1200;
   const offsetX = camera.x * parallaxFactor;
   const offsetY = camera.y * parallaxFactor;
 

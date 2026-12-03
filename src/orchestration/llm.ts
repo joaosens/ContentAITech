@@ -306,11 +306,12 @@ export async function generateVideoScript(item: ContentItem): Promise<VideoScrip
   });
 
   const userPrompt = [
+    `Item ID: ${item.id ?? 'N/A'}`,
     `Fonte: ${item.source}`,
     `Título: ${item.title}`,
     `URL: ${item.url}`,
     `Dados brutos:\n${item.raw_text}`,
-    'Construa o JSON de Storyboard 2.5D escolhendo os melhores componentes do catálogo da engine.',
+    'Construa o JSON de Storyboard 2.5D tratando EXCLUSIVAMENTE deste Item ID e dos dados brutos acima, seguindo exatamente o schema do sistema.',
   ].join('\n\n');
 
   try {

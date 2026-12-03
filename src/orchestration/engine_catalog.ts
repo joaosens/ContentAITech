@@ -24,9 +24,9 @@ CATÁLOGO OFICIAL DA CINEMATIC ENGINE 2.5D (USE ESTES COMPONENTES NO STORYBOARD)
      * "terminal_window": monitor exibindo comando curto de terminal digitado ao vivo (use asset_content com o comando).
      * "code_snippet": monitor exibindo trecho de código curto de até 4 linhas (use asset_content).
      * "browser_screenshot": monitor exibindo captura dark-mode da URL REAL do projeto (use asset_content com a URL exata do input; máximo 1 cena).
-     * "floating_ui_chat": balão de chat 3D flutuante rotacionando no espaço (use asset_content com frase curta).
-     * "ui_notification": pílula de notificação 3D chamativa (ex: asset_content="Comenta SKILL").
-     * "floating_icon": card 3D com ícone tech (ex: asset_content="claude_logo", "supabase", "github", "mcp", "python", "cursor", "docker").
+     * "floating_ui_chat": balão de chat 3D flutuante rotacionando no espaço (use asset_content com frase curta sobre o item).
+     * "ui_notification": pílula de notificação 3D chamativa (ex: asset_content="<cta_curto>").
+     * "floating_icon": card 3D com ícone tech (ex: asset_content="<nome_ferramenta>" presente nos dados brutos).
      * "floating_icons": nuvem de ícones/glifos 3D flutuando no espaço.
      * "neon_grid": piso neon em perspectiva.
 
@@ -45,11 +45,13 @@ CATÁLOGO OFICIAL DA CINEMATIC ENGINE 2.5D (USE ESTES COMPONENTES NO STORYBOARD)
 
 6. Eventos por Índice de Palavra (opcional, indexando as palavras de hook_audio + body_audio a partir de 0):
    - "camera_events": [{"trigger_word_index": 5, "action": "zoom_in", "target": "character"}]
-   - "visual_events": [{"trigger_word_index": 12, "component": "ui_notification" | "floating_icon" | "floating_ui_chat", "asset": "claude_logo", "text": "Comenta SKILL"}]
+   - "visual_events": [{"trigger_word_index": 12, "component": "ui_notification" | "floating_icon" | "floating_ui_chat", "asset": "<nome_ferramenta>", "text": "<cta_curto>"}]
    - "sfx_cues": [{"trigger_word_index": 5, "sfx": "whoosh" | "pop" | "keyboard"}]
 
 DIRETRIZES EDITORIAIS (VIBECODER-FRIENDLY):
 - Linguagem rápida, direta, energética e acessível (estilo TikTok/Reels). NUNCA use jargões pesados de infraestrutura.
+- PROIBIDO copiar exemplos do catálogo ou citar ferramentas que não existem nos DADOS BRUTOS do item atual.
+- Todo título, hook_audio, body_audio e storyboard deve tratar exclusivamente da tecnologia/notícia recebida no prompt do usuário.
 - Mostre ganho prático: tempo economizado, dinheiro economizado ou qual ferramenta paga o projeto open source substitui.
 - Cena 1 começa in media res (nunca tela parada): use camera_action "zoom_out" ou "dolly_in".
 - Alterne background_scene entre cenas para manter retenção visual (Flash Cuts) e nunca repita a mesma camera_action em cenas seguidas.
@@ -79,7 +81,7 @@ SCHEMA JSON ESTRITO OBRIGATÓRIO:
     { "trigger_word_index": 4, "action": "zoom_in", "target": "character" }
   ],
   "visual_events": [
-    { "trigger_word_index": 12, "component": "ui_notification", "text": "Open Source Grátis" }
+    { "trigger_word_index": 12, "component": "ui_notification", "text": "<cta_curto>" }
   ],
   "sfx_cues": [
     { "trigger_word_index": 4, "sfx": "pop" }

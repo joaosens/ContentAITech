@@ -12,7 +12,6 @@ import { KineticCaption } from './components/KineticCaption';
 import { BackgroundScenery } from './engine/BackgroundScenery';
 import { CameraProvider, type CameraScene } from './engine/CameraProvider';
 import { FloatingUI } from './engine/FloatingUI';
-import { KineticText3D } from './engine/KineticText3D';
 import { ParallaxContainer } from './engine/ParallaxContainer';
 import { AssetLayer, ForegroundSceneOverlay } from './engine/ParallaxLayers';
 import { PixelCharacter } from './engine/PixelCharacter';
@@ -113,29 +112,21 @@ const SceneStage: React.FC<{
           alignItems: 'flex-end',
           justifyContent: 'flex-start',
           paddingLeft: 28,
-          paddingBottom: 120,
+          paddingBottom: 60,
         }}
       >
         <PixelCharacter isSpeaking={isSpeaking} pose={effectivePose} />
       </ParallaxContainer>
 
       {/* Layer 3c: Foreground FloatingUI / Prominent Icons (Z: +260px) */}
-      <ParallaxContainer depth={260}>
+      <ParallaxContainer
+        depth={260}
+        style={{ alignItems: 'flex-start', paddingTop: 140 }}
+      >
         <ForegroundSceneOverlay scene={scene} />
       </ParallaxContainer>
 
-      {/* Layer 3d: Foreground 3D Kinetic Headline (Z: +300px) */}
-      <ParallaxContainer
-        depth={300}
-        style={{ alignItems: 'flex-start', paddingTop: 32 }}
-      >
-        <KineticText3D
-          text={scene['3d_text_overlay']}
-          highlightKeywords={scene.highlight_keywords}
-        />
-      </ParallaxContainer>
-
-      {/* Flash Cut VFX Transitions (never black on frame 0) */}
+      {/* Flash Cut VFX Transitions (never dark on frame 0) */}
       {sceneIndex > 0 && activeVfx === 'glitch' ? <GlitchOverlay /> : null}
       {sceneIndex > 0 && activeVfx === 'pixel_wipe' ? <PixelWipe /> : null}
     </div>
@@ -152,7 +143,6 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
   durationSec,
   words,
 }) => {
-  const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
 
   const storyboard: StoryboardScene[] =
@@ -191,6 +181,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
       durationInFrames: segDuration,
       action: scene.camera_action,
       target: scene.camera_target ?? 'center',
+      assetType: scene.parallax_asset,
     };
   });
 
@@ -199,65 +190,17 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
     .filter((hw) => hw.color.toUpperCase().startsWith('#FF'))
     .map((hw) => hw.word);
 
-  const progressPct = Math.min(100, Math.max(0, (frame / Math.max(1, durationInFrames - 1)) * 100));
-  const currentSec = (frame / fps).toFixed(2);
-
   return (
-    <div className="brutalist-root" style={{ padding: '44px 36px 40px' }}>
+    <div className="brutalist-root">
       {hasAudio && audioFile ? <Audio src={staticFile(audioFile)} /> : null}
 
-      {/* Top HUD (Screen Space) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, zIndex: 20 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: '2px solid #44475A',
-            paddingBottom: 12,
-          }}
-        >
-          <span
-            style={{
-              backgroundColor: '#50FA7B',
-              color: '#18181B',
-              padding: '5px 12px',
-              borderRadius: 6,
-              fontSize: 20,
-              fontWeight: 700,
-              letterSpacing: '0.04em',
-            }}
-          >
-            SENS_LABS // 2.5D_CINEMATIC
-          </span>
-          <span style={{ color: '#22D3EE', fontSize: 20, fontWeight: 700 }}>
-            T+{currentSec}s
-          </span>
-        </div>
-
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 36,
-            lineHeight: 1.18,
-            fontWeight: 700,
-            color: '#F8F8F2',
-            letterSpacing: '-0.02em',
-          }}
-        >
-          {script.title}
-        </h1>
-      </div>
-
-      {/* 2.5D Cinematic Stage (CameraProvider outside Sequences) */}
+      {/* Full-Bleed 9:16 2.5D Stage (100% viewport, Zero Corporate Chrome) */}
       <div
         style={{
-          position: 'relative',
-          flex: 1,
-          marginTop: 14,
-          marginBottom: 14,
-          border: '2px solid rgba(68, 71, 90, 0.7)',
-          borderRadius: 16,
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
           overflow: 'hidden',
           backgroundColor: '#0F101A',
         }}
@@ -290,7 +233,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
             );
           })}
 
-          {/* Word-triggered Visual Events (FloatingUI overlays synced to timings) */}
+          {/* Word-triggered Visual Events */}
           {visualEvents.map((ev, idx) => {
             const word = captionWords[ev.trigger_word_index];
             if (!word) return null;
@@ -303,7 +246,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
                   style={{
                     alignItems: 'flex-start',
                     justifyContent: 'flex-end',
-                    paddingTop: 220,
+                    paddingTop: 180,
                     paddingRight: 44,
                   }}
                 >
@@ -318,15 +261,19 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
           })}
         </CameraProvider>
 
-        {/* Word-by-Word Bouncing Captions (Foreground Overlay) */}
+        {/* Single Unified Kinetic Typography (Center-Lower Hero Band) */}
         <div
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
-            bottom: 18,
-            zIndex: 30,
+            top: '56%',
+            transform: 'translateY(-50%)',
+            zIndex: 35,
             pointerEvents: 'none',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
           }}
         >
           <KineticCaption
@@ -334,40 +281,6 @@ export const MainComposition: React.FC<MainCompositionProps> = ({
             highlightKeywords={allKeywords}
             highlightWords={script.highlight_words}
           />
-        </div>
-      </div>
-
-      {/* Slim Progress Footer (Screen Space) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, zIndex: 20 }}>
-        <div
-          style={{
-            width: '100%',
-            height: 8,
-            backgroundColor: '#282A36',
-            borderRadius: 4,
-            overflow: 'hidden',
-            border: '1px solid #44475A',
-          }}
-        >
-          <div
-            style={{
-              width: `${progressPct}%`,
-              height: '100%',
-              background: 'linear-gradient(90deg, #50FA7B 0%, #22D3EE 55%, #FF79C6 100%)',
-            }}
-          />
-        </div>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: 17,
-            color: '#6272A4',
-            fontWeight: 600,
-          }}
-        >
-          <span>2.5D CINEMATIC TECH // WORD-BY-WORD BOUNCE</span>
-          <span>SENS LABS</span>
         </div>
       </div>
     </div>

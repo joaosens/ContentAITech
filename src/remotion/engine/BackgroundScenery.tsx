@@ -17,8 +17,8 @@ export const BackgroundScenery: React.FC<BackgroundSceneryProps> = ({ variant })
       <div
         style={{
           position: 'relative',
-          width: 1400,
-          height: 1800,
+          width: 1700,
+          height: 2500,
           background: 'radial-gradient(circle at 50% 35%, #1E1B4B 0%, #0F101A 70%)',
           overflow: 'hidden',
           transformStyle: 'preserve-3d',
@@ -117,8 +117,8 @@ export const BackgroundScenery: React.FC<BackgroundSceneryProps> = ({ variant })
       <div
         style={{
           position: 'relative',
-          width: 1400,
-          height: 1800,
+          width: 1700,
+          height: 2500,
           background: 'linear-gradient(180deg, #0B1026 0%, #1F1646 52%, #2B194E 100%)',
           overflow: 'hidden',
         }}
@@ -228,8 +228,8 @@ export const BackgroundScenery: React.FC<BackgroundSceneryProps> = ({ variant })
     <div
       style={{
         position: 'relative',
-        width: 1400,
-        height: 1800,
+        width: 1700,
+        height: 2500,
         background: 'linear-gradient(180deg, #141522 0%, #1C1D2E 58%, #12121A 100%)',
         overflow: 'hidden',
       }}

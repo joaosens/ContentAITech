@@ -1,12 +1,19 @@
 import React, { createContext, useContext } from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { CameraAction, CameraEvent, CameraTarget, WordTiming } from '../../types';
+import type {
+  CameraAction,
+  CameraEvent,
+  CameraTarget,
+  ParallaxAsset,
+  WordTiming,
+} from '../../types';
 
 export interface CameraScene {
   from: number;
   durationInFrames: number;
   action: CameraAction;
   target?: CameraTarget;
+  assetType?: ParallaxAsset;
 }
 
 export interface CameraState {
@@ -119,72 +126,109 @@ export const CameraProvider: React.FC<CameraProviderProps> = ({
     }
   }
 
+  const localSceneFrame = Math.max(0, frame - activeScene.from);
   const progress = spring({
     frame: Math.max(0, frame - triggerFrame),
     fps,
     config: isSnapEvent
-      ? { damping: 16, stiffness: 220, mass: 0.7 }
-      : { damping: 24, stiffness: 90, mass: 0.9 },
+      ? { damping: 14, stiffness: 210, mass: 0.65 }
+      : { damping: 20, stiffness: 110, mass: 0.85 },
   });
 
-  // Continuous drifting (zero static frames: 1.0 -> 1.05 over 10s + subtle pan drift)
-  const driftFrames = Math.max(1, fps * 10);
-  const driftPhase = (frame % driftFrames) / driftFrames;
-  const driftScale = 1 + Math.sin(driftPhase * Math.PI) * 0.05;
-  const driftX = Math.sin(frame / 42) * 14;
-  const driftY = Math.cos(frame / 54) * 10;
+  // Continuous multi-axis 3D drifting (zero static frames)
+  const driftScale = 1.02 + Math.sin(frame / 40) * 0.04;
+  const driftX = Math.sin(frame / 32) * 38;
+  const driftY = Math.cos(frame / 44) * 20;
+  const driftZ = 20 + Math.sin(frame / 36) * 55;
+  const driftRotateY = Math.sin(frame / 38) * 4.2;
+  const driftRotateX = Math.cos(frame / 52) * 2.0;
 
-  // Frame 0..12 "in media res" opening zoom-out snap (3-second retention rule)
+  // Frame 0..12 "in media res" opening zoom-out snap
   const openingSnap = spring({
     frame,
     fps,
-    config: { damping: 15, stiffness: 210, mass: 0.65 },
+    config: { damping: 14, stiffness: 200, mass: 0.65 },
   });
-  const openingScaleBoost = frame < 18 ? interpolate(openingSnap, [0, 1], [0.24, 0]) : 0;
+  const openingScaleBoost = frame < 18 ? interpolate(openingSnap, [0, 1], [0.22, 0]) : 0;
 
   // Target focal offset
   let targetX = 0;
   let targetY = 0;
   if (activeTarget === 'character') {
-    targetX = 160;
-    targetY = -120;
+    targetX = 180;
+    targetY = -140;
   } else if (activeTarget === 'monitor') {
-    targetY = 30;
+    targetY = 40;
   }
 
   let actionX = 0;
   let actionY = 0;
-  let z = 0;
+  let actionZ = 0;
   let actionScale = 1;
-  let rotateX = 0;
+  let actionRotateX = 0;
 
   switch (activeAction) {
     case 'zoom_in':
-      actionScale = interpolate(progress, [0, 1], [1, 1.2]);
-      z = interpolate(progress, [0, 1], [0, 140]);
+      actionScale = interpolate(progress, [0, 1], [1, 1.22]);
+      actionZ = interpolate(progress, [0, 1], [0, 240]);
       actionX = interpolate(progress, [0, 1], [0, targetX]);
       actionY = interpolate(progress, [0, 1], [0, targetY]);
       break;
     case 'zoom_out':
-      actionScale = interpolate(progress, [0, 1], [1.22, 1]);
-      z = interpolate(progress, [0, 1], [140, 0]);
+      actionScale = interpolate(progress, [0, 1], [1.24, 1]);
+      actionZ = interpolate(progress, [0, 1], [240, 0]);
       actionX = interpolate(progress, [0, 1], [targetX, 0]);
       actionY = interpolate(progress, [0, 1], [targetY, 0]);
       break;
     case 'pan_right':
-      actionX = interpolate(progress, [0, 1], [140, -140]);
+      actionX = interpolate(progress, [0, 1], [190, -190]);
       break;
     case 'pan_left':
-      actionX = interpolate(progress, [0, 1], [-140, 140]);
+      actionX = interpolate(progress, [0, 1], [-190, 190]);
       break;
     case 'dolly_in':
-      z = interpolate(progress, [0, 1], [0, 220]);
-      rotateX = interpolate(progress, [0, 1], [6, 0]);
+      actionZ = interpolate(progress, [0, 1], [0, 280]);
+      actionRotateX = interpolate(progress, [0, 1], [7, 0]);
       break;
     case 'shake':
     case 'static':
     default:
       break;
+  }
+
+  // Reactive entry Zoom-In -> Speaking Zoom-Out for code/browser/terminal assets
+  const isFocusAsset =
+    activeScene.assetType === 'browser_screenshot' ||
+    activeScene.assetType === 'code_snippet' ||
+    activeScene.assetType === 'terminal_window';
+
+  let assetFocusZ = 0;
+  let assetFocusScale = 0;
+  let assetFocusRotateX = 0;
+  if (isFocusAsset && !isSnapEvent) {
+    const entryZoom = spring({
+      frame: localSceneFrame,
+      fps,
+      config: { damping: 14, stiffness: 165, mass: 0.7 },
+    });
+    if (localSceneFrame <= 14) {
+      assetFocusZ = interpolate(entryZoom, [0, 1], [0, 240]);
+      assetFocusScale = interpolate(entryZoom, [0, 1], [0, 0.18]);
+      assetFocusRotateX = interpolate(entryZoom, [0, 1], [4, 0]);
+    } else {
+      assetFocusZ = interpolate(
+        localSceneFrame,
+        [14, Math.max(24, activeScene.durationInFrames)],
+        [240, 55],
+        { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+      );
+      assetFocusScale = interpolate(
+        localSceneFrame,
+        [14, Math.max(24, activeScene.durationInFrames)],
+        [0.18, 0.02],
+        { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+      );
+    }
   }
 
   // Reactive Shake on explicit 'shake' action OR spoken negative-impact words
@@ -199,15 +243,17 @@ export const CameraProvider: React.FC<CameraProviderProps> = ({
   let shakeY = 0;
   if (activeAction === 'shake' || wordTriggersShake) {
     const shakeWindow = activeAction === 'shake' ? Math.max(0, 1 - (frame - triggerFrame) / 18) : 1;
-    const amp = 11 * Math.max(0.35, shakeWindow);
-    shakeX = Math.sin(frame * 2.9) * amp;
-    shakeY = Math.cos(frame * 3.7) * (amp * 0.75);
+    const amp = 18 * Math.max(0.4, shakeWindow);
+    shakeX = Math.sin(frame * 3.1) * amp;
+    shakeY = Math.cos(frame * 4.1) * (amp * 0.8);
   }
 
   const x = driftX + actionX + shakeX;
   const y = driftY + actionY + shakeY;
-  const scale = actionScale * driftScale + openingScaleBoost;
-  const rotateY = Math.sin(frame / 45) * 1.5;
+  const z = driftZ + actionZ + assetFocusZ;
+  const scale = actionScale * driftScale + assetFocusScale + openingScaleBoost;
+  const rotateX = driftRotateX + actionRotateX + assetFocusRotateX;
+  const rotateY = driftRotateY;
 
   const cameraState: CameraState = {
     x,

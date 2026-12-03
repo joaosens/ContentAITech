@@ -112,6 +112,18 @@ export async function getNextPendingItem(): Promise<ContentItem | undefined> {
   );
 }
 
+export async function getContentById(id: number): Promise<ContentItem | undefined> {
+  const db = await getDb();
+  return getSql<ContentItem>(
+    db,
+    `SELECT id, source, url, title, raw_text, status, obsidian_path, created_at
+     FROM content_pool
+     WHERE id = ?
+     LIMIT 1`,
+    [id],
+  );
+}
+
 export async function updateContentStatus(
   id: number,
   status: ContentStatus,

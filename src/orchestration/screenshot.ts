@@ -40,9 +40,8 @@ export async function captureDarkScreenshot(
       viewport: { width: 1080, height: 1350 },
       deviceScaleFactor: 2,
     });
-    const page = await context.newPage();
-
-    let activePage = page;
+    let activePage = await context.newPage();
+    await activePage.emulateMedia({ colorScheme: 'dark' });
 
     try {
       await activePage.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 10000 });
@@ -51,6 +50,17 @@ export async function captureDarkScreenshot(
       } catch {
         // Páginas com analytics/streams contínuos podem não atingir networkidle em 5s; seguir após DOM carregado.
       }
+
+      // Blindagem de Dark Mode Absoluto (evita flashbang branco em sites/GitHub)
+      await activePage.evaluate(() => {
+        document.documentElement.setAttribute('data-color-mode', 'dark');
+        document.documentElement.setAttribute('data-dark-theme', 'dark');
+        document.documentElement.style.colorScheme = 'dark';
+      });
+      await activePage.addStyleTag({
+        content:
+          'html, body { background-color: #18181B !important; color: #fff !important; color-scheme: dark !important; }',
+      });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.warn(
@@ -58,6 +68,7 @@ export async function captureDarkScreenshot(
       );
       await activePage.close().catch(() => {});
       activePage = await context.newPage();
+      await activePage.emulateMedia({ colorScheme: 'dark' });
       await activePage.setContent(buildFallbackHtml(targetUrl), { waitUntil: 'load' });
     }
 

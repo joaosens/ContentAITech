@@ -17,6 +17,10 @@ export async function runOrchestrationOnce(): Promise<void> {
         return;
       }
 
+      if (item.id === undefined) {
+        throw new Error(`Item sem ID válido retornado pelo SQLite ("${item.title}").`);
+      }
+
       console.log(`[orchestration] Processando item #${item.id}: ${item.title}`);
 
       let script: VideoScript;
@@ -30,15 +34,13 @@ export async function runOrchestrationOnce(): Promise<void> {
         console.error(
           `[orchestration] Falha no Groq para item #${item.id} ("${item.title}"). Marcando status como "failed" e seguindo para o próximo item. Motivo: ${message}`,
         );
-        if (item.id !== undefined) {
-          await updateContentStatus(item.id, 'failed');
-        }
+        await updateContentStatus(item.id, 'failed');
         continue;
       }
 
       const vaultPath = await sendScriptToObsidian(item, script);
       console.log(
-        `[orchestration] Roteiro enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`,
+        `[orchestration] Item #${item.id} ("${item.title}") -> Roteiro "${script.title}" enviado ao Obsidian em "${vaultPath}" (status: awaiting_approval).`,
       );
       return;
     }
