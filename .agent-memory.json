@@ -4,29 +4,37 @@
     "src/config/env.ts": "Configuração tipada .env incluindo GROQ_SYSTEM_PROMPT e filtros de curadoria",
     "src/config/http.ts": "FailFastError HTTP 401/403/429 com fechamento limpo do SQLite",
     "src/ingestion/db.ts": "SQLite content_pool com deduplicação por URL",
-    "src/ingestion/github.ts": "Curadoria GitHub (open source, vibecoding, alternativas pagas)",
-    "src/ingestion/hackernews.ts": "Curadoria Algolia HN de alto impacto",
+    "src/ingestion/github.ts": "Curadoria GitHub IPv4 (open source, vibecoding, alternativas pagas)",
+    "src/ingestion/hackernews.ts": "Curadoria Algolia HN IPv4 de alto impacto",
     "src/orchestration/cron_approval.ts": "Polling cron #approved -> assets -> render",
     "src/orchestration/elevenlabs.ts": "TTS with-timestamps -> audio.mp3 + timings.json",
-    "src/orchestration/llm.ts": "Diretor de Storyboard via GROQ_SYSTEM_PROMPT (.env) + mapper legado",
+    "src/orchestration/llm.ts": "Parser Storyboard 2.5D + eventos + mapper legado/audio_script",
     "src/orchestration/obsidian.ts": "Obsidian Local REST API (#pending_review -> #approved -> #published)",
     "src/orchestration/render.ts": "CLI Remotion render + publicação + limpeza de assets",
     "src/orchestration/screenshot.ts": "Playwright headless dark-mode screenshot",
-    "src/remotion/MainComposition.tsx": "Composição 2.5D (CameraProvider + ParallaxContainer + KineticCaption)",
+    "src/remotion/MainComposition.tsx": "Palco 3 camadas (Z:-500/0/+200..300) + Flash Cuts + eventos por palavra",
     "src/remotion/Root.tsx": "Composição MainComposition 30fps com calculateMetadata",
-    "src/verify.ts": "Suíte E2E completa (6 checks)",
+    "src/verify.ts": "Suíte E2E 6 checks (TTS local + render 2.5D + limpeza)",
     ".agents/skills/cinematic_engine_2.5d.md": "Regras absolutas da Cinematic Engine 2.5D",
     "scripts/local_tts.py": "Gerador TTS gratuito dev (edge-tts WordBoundary + fallback ffmpeg)",
     "src/ingestion/filters.ts": "Matcher por palavra exata (include/exclude/boost)",
     "src/orchestration/tts_dispatcher.ts": "Dispatcher ENV=development (Python) vs production (ElevenLabs)",
-    "src/remotion/engine/CameraProvider.tsx": "Câmera dinâmica 3D via spring() e perspective 1000px",
+    "src/remotion/engine/CameraProvider.tsx": "Câmera 2.5D com drifting contínuo, abertura zoom_out, camera_events e shake reativo",
     "src/remotion/engine/KineticText3D.tsx": "Tipografia cinética 3D Bounce-in verde/rosa",
-    "src/remotion/engine/ParallaxContainer.tsx": "Container parallax com compensação scale((1000-depth)/1000)",
-    "src/remotion/engine/ParallaxLayers.tsx": "NeonGrid, FloatingGlyphs e AssetLayer 2.5D"
+    "src/remotion/engine/ParallaxContainer.tsx": "Compensação scale((1000-depth)/1000) e paralaxe X/Y diferencial",
+    "src/remotion/engine/ParallaxLayers.tsx": "WorkspaceMidground + Terminal/Code/Browser + FloatingUI overlays",
+    "src/orchestration/engine_catalog.ts": "Catálogo oficial de componentes 2.5D injetado no Groq LLM",
+    "src/remotion/components/KineticCaption.tsx": "Legenda Word-by-Word Bouncing 150% overshoot + color-coding semântico",
+    "src/remotion/engine/BackgroundScenery.tsx": "Cenários Background Z:-500px (cyber_office, server_room, pixel_sky)",
+    "src/remotion/engine/FloatingUI.tsx": "Cards 3D (floating_ui_chat, ui_notification, floating_icon)",
+    "src/remotion/engine/PixelCharacter.tsx": "Avatar Pixel Art foreground sincronizado à fala e poses",
+    "src/remotion/engine/VFX.tsx": "GlitchOverlay, PixelWipe e GlowParticles determinísticos",
+    "src/remotion/engine/WorkspaceMidground.tsx": "Mesa, luminária glow e monitor 3D midground"
   },
   "decisions": [
     "Fail-Fast 403/429 via src/config/http.ts (zero wait/retry loops); usar axios em vez de fetch nativo no Windows para evitar timeout IPv6; Remotion v4 com staticFile em ./assets e limpeza seletiva de runtime assets.",
-    "Storyboard 2.5D schema (camera_action/3d_text_overlay/parallax_asset/asset_content); GROQ_SYSTEM_PROMPT no .env; ENV=development usa edge-tts local (scripts/local_tts.py) com fallback ffmpeg."
+    "Storyboard 2.5D schema (camera_action/3d_text_overlay/parallax_asset/asset_content); GROQ_SYSTEM_PROMPT no .env; ENV=development usa edge-tts local (scripts/local_tts.py) com fallback ffmpeg.",
+    "Engine 2.5D completa seguindo .agents/skills/cinematic_engine_2.5d.md (BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, CameraProvider com drifting/shake/camera_events, KineticCaption bouncing 150%); ENGINE_COMPONENT_CATALOG injetado no llm.ts + GROQ_SYSTEM_PROMPT no .env; IPv4 force nas buscas GitHub/HN."
   ],
-  "updatedAt": "2026-12-03T01:46:40.714Z"
+  "updatedAt": "2026-12-03T02:26:52.048Z"
 }
