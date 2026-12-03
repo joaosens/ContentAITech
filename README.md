@@ -1,119 +1,58 @@
-# ContentAITech — Máquina de Automação Dark Tech (Sens Labs)
+# ContentAITech — Cérebro Orquestrador & Bridge 2.5D (Sens Labs)
 
-Esteira 100% automatizada em **Node.js + TypeScript + Remotion + Python** para gerar vídeos verticais (`1080x1920`, `30fps`) com a **Cinematic Engine 2.5D** e curadoria editorial voltada para **vibecoders, devs e empreendedores**.
+Este repositório atua **exclusivamente como Cérebro e Orquestrador** de conteúdo Dark Tech (ingestão curada, geração de roteiro/storyboard via Groq, aprovação humana no Obsidian e integração com a engine externa de renderização **`cinematic-engine-lab-2.5d`**).
+
+> **Zero Renderização Local:** Todo código Remotion, React, Playwright, MoviePy/Canvas ou exportação MP4 local foi expurgado deste projeto. A renderização acontece integralmente no projeto externo `C:/Sens/Design/engines/cinematic-engine-lab-2.5d`.
 
 ---
 
-## Fluxo de Dados (End-to-End)
+## Fluxo de Dados (Cérebro -> Engine Externa)
 
 ```text
-GitHub (open source/alternativas pagas) + HackerNews (alto impacto Tech/IA)
+GitHub (open source / alternativas pagas) + HackerNews (alto impacto Tech/IA)
         │
         ▼  [src/ingestion/ + filters.ts]
 SQLite (data/content_pool.db)  ── status: pending
         │
-        ▼  [src/orchestration/llm.ts -> Groq + GROQ_SYSTEM_PROMPT (.env)]
-Storyboard 2.5D JSON (hook_audio, body_audio, storyboard[])
+        ▼  [src/engine_bridge/groqDirector.ts -> Groq + ENGINE_25D_DOSSIER]
+JSON Unificado: { title, hook_audio, body_audio, env_vars, storyboard }
         │
-        ▼  [src/orchestration/obsidian.ts]
+        ▼  [src/orchestration/obsidian.ts] (opcional via fluxo de aprovação)
 Obsidian (SensLabs/Vault/YYYY-MM-DD-<slug>.md)
         │  tag: #pending_review  ──(revisão humana)──►  #approved
-        ▼  [src/orchestration/cron_approval.ts + tts_dispatcher.ts]
-ENV=development ──► Python scripts/local_tts.py (edge-tts gratuito / fallback ffmpeg)
-ENV=production  ──► ElevenLabs TTS (/with-timestamps)
-        │           + Playwright dark screenshot (se houver browser_screenshot)
-        ▼           ──► assets/audio.mp3 + assets/timings.json + data/current_render.json
-[src/orchestration/render.ts + src/remotion/engine/]
-npx remotion render MainComposition out/video_final.mp4
-        │
-        ▼
-Obsidian tag: #approved -> #published  |  SQLite: published  |  Limpeza de assets/
+        ▼  [src/engine_bridge/index.ts -> dispatchRenderToEngine()]
+1. Sobrescreve .env em C:/Sens/Design/engines/cinematic-engine-lab-2.5d/.env
+2. Sobrescreve C:/Sens/Design/engines/cinematic-engine-lab-2.5d/src/data/mock_storyboard.json
+3. Executa subprocesso `npm run render:storyboard` (cwd = engine externa)
+4. Move o .mp4 gerado de <ENGINE>/out/ para ContentAITech/outputs/
 ```
 
 ---
 
-## Cinematic Engine 2.5D (`src/remotion/engine/`)
+## Módulo `src/engine_bridge/`
 
-Todas as composições seguem estritamente a skill [.agents/skills/cinematic_engine_2.5d.md](file:///C:/Sens/Projects/ContentAITech/.agents/skills/cinematic_engine_2.5d.md):
+A ponte entre o cérebro e a engine externa é modularizada em responsabilidades isoladas:
 
-1. **Palco 3D (`perspective: 1000px` + `preserve-3d`):**
-   * O palco central em `MainComposition.tsx` roda dentro de `<CameraProvider>` (`<DynamicCamera>`) com `perspective: 1000px`, `perspectiveOrigin: '50% 45%'` e `transformStyle: 'preserve-3d'`.
-   * HUD superior e barra inferior permanecem em *screen space*, enquanto o vídeo abre no frame 0 *in media res* (zoom-out rápido, zero tela preta).
-2. **Câmera Dinâmica (`CameraProvider.tsx`):**
-   * **Zero Frames Estáticos:** drifting contínuo (`1.0 -> 1.05` a cada 10s + pan suave + sway em `rotateY`).
-   * **Reatividade por Cena e Palavra (`camera_events`):** snaps via `spring()` para `zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `dolly_in`, `shake` e `static`, com foco por `camera_target` (`center`, `character`, `monitor`).
-   * **Tremor Automático (`shake`):** dispara quando o locutor pronuncia palavras de impacto negativo (`erro`, `lixo`, `gargalo`, `caro`, etc.).
-3. **Camadas Parallax (`Z: -500px`, `0px`, `+200..+320px`) & Componentes 2.5D:**
-   * **Background (`-500px`):** `<BackgroundScenery />` com 3 cenários (`cyber_office`, `server_room`, `pixel_sky`) alternados via *Flash Cuts*.
-   * **Midground (`0px`):** `<WorkspaceMidground />` (mesa, luminária com glow e monitor 3D) exibindo `TerminalWindow`, `CodeBlock` ou `BrowserPreview`.
-   * **Foreground (`+200px` a `+320px`):** `<PixelCharacter />` (avatar pixel art com boca sincronizada ao áudio e poses `idle`/`talking`/`pointing`), `<FloatingUI />` (`floating_ui_chat`, `ui_notification`, `floating_icon`), `<VFX />` (`GlitchOverlay`, `PixelWipe`, `GlowParticles`) e `<KineticText3D />`.
-4. **Legendas Dinâmicas (`KineticCaption.tsx` — Word-by-Word Bouncing):**
-   * Clusters de até 4 palavras com *overshoot bounce* de `150%` via `spring()`, posicionamento orgânico (`-2deg` a `+2deg`, variação Y) e color-coding semântico (vermelho/laranja para dores, verde/cyan para soluções, branco para conexão).
+* **[`types.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/types.ts):** Contratos TypeScript de `EngineEnvVars` (`REMOTION_APP_*`), `EngineStoryboardScene`, `EngineStoryboardConfig`, `BridgeGroqPayload` e `BridgeRenderResult`.
+* **[`dossier.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/dossier.ts):** `ENGINE_25D_DOSSIER` — especificação técnica completa da `cinematic-engine-lab-2.5d` enviada ao Groq (9 componentes UI: `NewsArticleCard`, `PromptInterface`, `CodeDiffWindow`, `VSCodeDracula`, `TerminalWindow`, `BrowserWindow`, `ExplorerFolders`, `AppleMonitor`, `None`, temas de backdrop, poses de câmera, variáveis HEX e regra de separação Z `>= 40px`).
+* **[`groqDirector.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/groqDirector.ts):** Consulta o Groq, normaliza `env_vars` e `storyboard` e garante automaticamente as restrições do schema Zod da engine (`|text.z - ui.placement.z| >= 40` e `ui.placement.z - backdrop.zDepth >= 40`).
+* **[`engineFiles.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/engineFiles.ts):** Grava dinamicamente o `.env` raiz e o `src/data/mock_storyboard.json` da engine externa.
+* **[`renderer.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/renderer.ts):** Dispara `npm run render:storyboard` via `child_process.spawn` com `cwd` na engine externa (isolando variáveis `REMOTION_APP_*` do ambiente) e move o `.mp4` gerado de `out/` para `outputs/`.
+* **[`index.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/index.ts):** Orquestrador `dispatchRenderToEngine()` / `runBridgeFromContentItem()` e CLI direta (`npm run bridge`).
 
 ---
 
 ## Curadoria de Conteúdo (`src/ingestion/`)
 
-Os coletores priorizam conteúdo de alto impacto e amplo interesse (substituindo filtros B2B/vendas secos), usando correspondência exata por fronteira de palavra (`src/ingestion/filters.ts`):
-
-* **GitHub (`github.ts`):** busca repositórios recentes com `stars >= GITHUB_MIN_STARS` nos tópicos `GITHUB_TOPICS` (ex.: `self-hosted`, `open-source-alternative`, `vibe-coding`, `ai-agents`, `local-llm`, `mcp`). Descarta projetos com `GITHUB_EXCLUDE_KEYWORDS` (`crm`, `sales`, `b2b`, `erp`, `boilerplate`, etc.) e dobra o peso de ranqueamento (`2x`) quando encontra `GITHUB_BOOST_KEYWORDS` (`alternative`, `self-hosted`, `free`, `replace`, `local`, `offline`).
-* **HackerNews (`hackernews.ts`):** consulta até `50` stories nas últimas `HN_LOOKBACK_HOURS` com `points > HN_MIN_POINTS`, mantendo apenas títulos compatíveis com `HN_INCLUDE_KEYWORDS` (IA, lançamentos, open source, big techs, infraestrutura) e sem `HN_EXCLUDE_KEYWORDS`.
+* **GitHub (`github.ts`):** busca repositórios recentes com `stars >= GITHUB_MIN_STARS` nos tópicos `GITHUB_TOPICS`, descarta B2B/vendas/boilerplate (`GITHUB_EXCLUDE_KEYWORDS`) e dá peso `2x` para alternativas open source/self-hosted (`GITHUB_BOOST_KEYWORDS`).
+* **HackerNews (`hackernews.ts`):** consulta stories nas últimas `HN_LOOKBACK_HOURS` com `points > HN_MIN_POINTS`, filtrando por `HN_INCLUDE_KEYWORDS` e `HN_EXCLUDE_KEYWORDS`.
 * **Auditoria na Origem (`db.ts`):** descarta automaticamente itens cujo `raw_text` tenha menos que `MIN_RAW_TEXT_LENGTH` caracteres.
-
----
-
-## LLM como Diretor de Storyboard (`GROQ_SYSTEM_PROMPT`)
-
-* **Prompt e Catálogo Completo da Engine:** o `GROQ_SYSTEM_PROMPT` vem do `.env` (persona viral TikTok/Reels), e `src/orchestration/llm.ts` anexa automaticamente `ENGINE_COMPONENT_CATALOG` (`src/orchestration/engine_catalog.ts`) com todos os componentes 2.5D (`BackgroundScenery`, `WorkspaceMidground`, `PixelCharacter`, `FloatingUI`, `VFX`, `CameraProvider`, `KineticCaption`) para o LLM dirigir a cena completa.
-* **Schema JSON do Storyboard 2.5D:**
-  ```json
-  {
-    "title": "Stack Open Source Grátis Para Vibecoders",
-    "hook_audio": "Frase de impacto nos primeiros 3 segundos",
-    "body_audio": "Narração direta de 60 a 120 palavras",
-    "storyboard": [
-      {
-        "camera_action": "zoom_in | zoom_out | pan_left | pan_right | dolly_in | static",
-        "3d_text_overlay": "Texto curto (máx 5 palavras)",
-        "parallax_asset": "neon_grid | terminal_window | code_snippet | browser_screenshot | floating_icons",
-        "asset_content": "Comando, código curto ou URL https real",
-        "highlight_keywords": ["palavras", "chave"]
-      }
-    ]
-  }
-  ```
-* **Resiliência e Compatibilidade:**
-  * `validateVideoScript` valida e normaliza ações/assets do `storyboard` e também converte automaticamente notas antigas que ainda usavam `visual_commands`.
-  * Em erro de geração ou validação JSON (`failed_generation`), o item é marcado como `status = 'failed'` no SQLite e a fila segue para o próximo `pending`.
-  * Em HTTP `401`, `403` ou `429`, `FailFastError` (`src/config/http.ts`) fecha o SQLite no `finally` e encerra imediatamente com `process.exit(1)` sem loops de espera.
-
----
-
-## Bypass de TTS em Desenvolvimento (Cost-Saving)
-
-O dispatcher `src/orchestration/tts_dispatcher.ts` decide o motor de áudio conforme `ENV`:
-
-* **`ENV=development` (padrão local):** **não chama a ElevenLabs**. Executa `scripts/local_tts.py` via `child_process.spawn` usando `edge-tts` gratuito (`LOCAL_TTS_VOICE=pt-BR-AntonioNeural`, com `boundary="WordBoundary"`) para gerar `assets/audio.mp3` e `assets/timings.json` reais palavra por palavra. Se o ambiente estiver offline, gera um fallback MP3 silencioso via `ffmpeg` com timings proporcionais (`2.8` palavras/s) para nunca bloquear testes visuais do Remotion.
-* **`ENV=production`:** aciona normalmente `generateAudioWithTimings` (`src/orchestration/elevenlabs.ts`) na API oficial da ElevenLabs (`/with-timestamps`).
-
----
-
-## O que é armazenado no Obsidian
-
-Cada roteiro aprovado pelo LLM é gravado via filesystem local (`OBSIDIAN_VAULT_PATH`, se configurado) ou via *Obsidian Local REST API* em `SensLabs/Vault/YYYY-MM-DD-<slug>.md`:
-
-1. **Frontmatter YAML:** `content_id`, `source`, `source_url`, `status` (`pending_review` → `published`), `created_at`.
-2. **Tag de ciclo de vida no topo:** `#pending_review` → você revisa e altera para `#approved` → após exportar o `.mp4`, o pipeline altera para `#published`.
-3. **Seções legíveis:** `## Hook (0s - 3s)`, `## Body` e `## Storyboard 2.5D` (cenas com `camera_action`, `parallax_asset`, `Texto 3D`, `Asset` e `Keywords`).
-4. **Bloco JSON embutido (`<!-- RENDER_SCRIPT_JSON -->`):** payload `VideoScript` exato lido por `cron_approval.ts`.
-
-*Binários (`audio.mp3`, `screenshot.png`, `timings.json`, `video_final.mp4`) ficam somente localmente.*
 
 ---
 
 ## Política Fail-Fast (HTTP 401 / 403 / 429)
 
-Todas as integrações externas (`GitHub`, `HackerNews`, `Groq`, `Obsidian`, `ElevenLabs`) usam `failFastOnRateLimit` (`src/config/http.ts`). Em respostas `401`, `403` ou `429`, o pipeline imprime `[FAIL-FAST] ...`, fecha o SQLite no `finally` (evitando crash de handle na libuv/Windows) e finaliza imediatamente com `process.exit(1)`.
+Todas as integrações externas usam `failFastOnRateLimit` (`src/config/http.ts`). Em respostas `401`, `403` ou `429`, o processo lança `FailFastError`, fecha o SQLite no `finally` (evitando crash de handle na libuv/Windows) e encerra imediatamente com `process.exit(1)` sem loops de espera.
 
 ---
 
@@ -121,90 +60,72 @@ Todas as integrações externas (`GitHub`, `HackerNews`, `Groq`, `Obsidian`, `El
 
 ```text
 ContentAITech/
-├── .agents/skills/cinematic_engine_2.5d.md  # Regras da Cinematic Engine 2.5D
-├── .env.example                             # Template completo de variáveis
-├── remotion.config.ts                       # Configuração Remotion (publicDir: ./assets)
-├── scripts/
-│   ├── local_tts.py                         # Gerador TTS gratuito (edge-tts + fallback ffmpeg)
-│   └── requirements.txt                     # Dependências Python (edge-tts, mutagen)
+├── .env.example                             # Template de variáveis
 ├── src/
 │   ├── config/
-│   │   ├── env.ts                           # Leitura tipada do .env e requireEnv()
+│   │   ├── env.ts                           # Leitura tipada do .env + caminhos da engine externa
 │   │   └── http.ts                          # FailFastError para HTTP 401/403/429
-│   ├── types/index.ts                       # Contratos Storyboard 2.5D e payloads
+│   ├── types/index.ts                       # Contratos compartilhados
+│   ├── engine_bridge/
+│   │   ├── types.ts                         # Contratos env_vars & storyboard da engine externa
+│   │   ├── dossier.ts                       # Dossiê técnico da cinematic-engine-lab-2.5d
+│   │   ├── groqDirector.ts                  # Geração + normalização Zod-safe via Groq
+│   │   ├── engineFiles.ts                   # Escrita de .env e mock_storyboard.json na engine
+│   │   ├── renderer.ts                      # Subprocess npm run render:storyboard + move MP4
+│   │   └── index.ts                         # dispatchRenderToEngine + CLI bridge
 │   ├── ingestion/
-│   │   ├── db.ts                            # SQLite content_pool + isValidRawText()
-│   │   ├── filters.ts                       # Matcher por palavra exata (include/exclude/boost)
-│   │   ├── github.ts                        # Coleta GitHub (open source, vibecoding, alternativas)
-│   │   ├── hackernews.ts                    # Coleta Algolia HN filtrada por alto impacto
+│   │   ├── db.ts                            # SQLite content_pool + getContentById()
+│   │   ├── filters.ts                       # Matcher por palavra exata
+│   │   ├── github.ts                        # Coleta GitHub IPv4
+│   │   ├── hackernews.ts                    # Coleta Algolia HN IPv4
 │   │   └── index.ts                         # Runner runIngestion()
 │   ├── orchestration/
-│   │   ├── llm.ts                           # Storyboard via Groq + GROQ_SYSTEM_PROMPT (.env) + catálogo 2.5D
-│   │   ├── engine_catalog.ts                # Catálogo dos componentes 2.5D enviado ao LLM
+│   │   ├── llm.ts                           # Wrapper para engine_bridge/groqDirector
 │   │   ├── obsidian.ts                      # Leitura/escrita local ou Obsidian REST API
-│   │   ├── tts_dispatcher.ts                # ENV=development -> local_tts.py | prod -> ElevenLabs
-│   │   ├── elevenlabs.ts                    # TTS oficial com character_level_timestamps
-│   │   ├── screenshot.ts                    # Playwright dark-mode + fallback visual offline
-│   │   ├── cron_approval.ts                 # Polling */10 * * * * para notas #approved
-│   │   ├── render.ts                        # Render CLI, publicação e limpeza de assets/
+│   │   ├── cron_approval.ts                 # Polling */10 * * * * (#approved -> bridge -> #published)
 │   │   └── index.ts                         # Runner runOrchestrationOnce()
-│   ├── remotion/
-│   │   ├── components/                      # TerminalWindow, CodeBlock, BrowserPreview, KineticCaption
-│   │   ├── engine/                          # CameraProvider, BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, ParallaxContainer, KineticText3D, ParallaxLayers
-│   │   ├── MainComposition.tsx              # Composição 2.5D (1080x1920, 30fps)
-│   │   ├── Root.tsx                         # Registro MainComposition + calculateMetadata
-│   │   ├── styles.css                       # Fira Code + paleta Zinc/Dracula
-│   │   └── index.ts                         # registerRoot(RemotionRoot)
-│   └── verify.ts                            # Suíte de verificação E2E
-├── assets/                                  # Assets temporários de render
-├── data/                                    # SQLite content_pool.db e current_render.json
-└── out/                                     # Vídeo final exportado (video_final.mp4)
+│   └── verify.ts                            # Suíte E2E (inclui render real via engine externa)
+├── data/                                    # Banco SQLite content_pool.db
+└── outputs/                                 # Vídeos .mp4 prontos para redes sociais
 ```
 
 ---
 
 ## Variáveis de Ambiente (`.env`)
 
-Copie `.env.example` para `.env` e ajuste suas chaves:
-
 | Variável | Descrição |
 | :--- | :--- |
-| `ENV`, `DEBUG` | `development` ativa o bypass Python `local_tts.py`; `production` usa ElevenLabs |
-| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo e parâmetros de geração/timeout |
-| `GROQ_SYSTEM_PROMPT` | Prompt do Diretor de Storyboard 2.5D (suporta múltiplas linhas entre crases `` `...` ``) |
-| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` | Credenciais da ElevenLabs usadas quando `ENV=production` |
-| `PYTHON_BIN`, `LOCAL_TTS_VOICE` | Binário Python e voz neural do `edge-tts` em `ENV=development` (ex.: `pt-BR-AntonioNeural`) |
-| `OBSIDIAN_VAULT_PATH`, `OBSIDIAN_VAULT_FOLDER`, `OBSIDIAN_API_URL`, `OBSIDIAN_REST_API_KEY`, `OBSIDIAN_ALLOW_SELF_SIGNED` | Caminho local do cofre (prioritário) ou conexão HTTP com Obsidian Local REST API |
-| `GITHUB_TOKEN`, `GITHUB_LOOKBACK_DAYS`, `GITHUB_TOPICS`, `GITHUB_MIN_STARS`, `GITHUB_EXCLUDE_KEYWORDS`, `GITHUB_BOOST_KEYWORDS` | Curadoria de repositórios open source e alternativas a ferramentas pagas |
-| `HN_MIN_POINTS`, `HN_LOOKBACK_HOURS`, `HN_INCLUDE_KEYWORDS`, `HN_EXCLUDE_KEYWORDS` | Curadoria de notícias de alto impacto no HackerNews |
-| `MIN_RAW_TEXT_LENGTH` | Tamanho mínimo de `raw_text` para aceitar itens no SQLite (padrão `50`) |
-| `CRON_APPROVAL_SCHEDULE`, `SQLITE_DB_PATH`, `VIDEO_FPS` | Cron de aprovação (`*/10 * * * *`), caminho do banco e FPS (`30`) |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo e parâmetros de geração |
+| `GROQ_SYSTEM_PROMPT` | Persona/direção editorial combinada com `ENGINE_25D_DOSSIER` |
+| `ENGINE_25D_ROOT` | Raiz da engine externa (`C:/Sens/Design/engines/cinematic-engine-lab-2.5d`) |
+| `ENGINE_25D_STORYBOARD_PATH` | Caminho absoluto do `mock_storyboard.json` da engine externa |
+| `OUTPUTS_DIR` | Pasta de destino final dos `.mp4` neste repositório (`outputs`) |
+| `OBSIDIAN_VAULT_PATH`, `OBSIDIAN_VAULT_FOLDER`, `OBSIDIAN_API_URL`, `OBSIDIAN_REST_API_KEY` | Cofre Obsidian local ou REST API |
+| `GITHUB_TOKEN`, `GITHUB_LOOKBACK_DAYS`, `GITHUB_TOPICS`, `GITHUB_MIN_STARS`, `GITHUB_EXCLUDE_KEYWORDS`, `GITHUB_BOOST_KEYWORDS` | Curadoria GitHub |
+| `HN_MIN_POINTS`, `HN_LOOKBACK_HOURS`, `HN_INCLUDE_KEYWORDS`, `HN_EXCLUDE_KEYWORDS`, `MIN_RAW_TEXT_LENGTH` | Curadoria HackerNews e validação de entrada |
+| `CRON_APPROVAL_SCHEDULE`, `SQLITE_DB_PATH` | Cron de aprovação (`*/10 * * * *`) e caminho do SQLite |
 
 ---
 
 ## Comandos Principais
 
 ```powershell
-# 1. Instalar dependências Node, Python (dev TTS) e Chromium Playwright
+# 1. Instalar dependências
 npm install
-pip install -r scripts/requirements.txt
-npx playwright install chromium
 
 # 2. Ingestão curada (GitHub + HackerNews -> SQLite)
 npm run ingest
 
-# 3. Gerar Storyboard 2.5D via Groq e enviar nota #pending_review para o Obsidian
-npm run orchestrate
+# 3. Fluxo com revisão humana no Obsidian
+npm run orchestrate     # Gera JSON (env_vars + storyboard) e cria nota #pending_review
+npm run approval:once   # Renderiza notas #approved via engine externa e move .mp4 para outputs/
+npm run approval:watch  # Liga cron contínuo
 
-# 4. Processar notas #approved (ciclo único ou cron contínuo)
-npm run approval:once
-npm run approval:watch
+# 4. Fluxo direto via Bridge (sem Obsidian)
+npm run bridge
+npx tsx src/engine_bridge/index.ts --text "Resumo da tecnologia ou notícia..."
 
-# 5. Renderizar vídeo manualmente ou abrir o preview 2.5D no Remotion Studio
-npm run render:video
-npm run studio
-
-# 6. Verificação de tipos e suíte E2E
+# 5. Verificação de tipos e suíte E2E completa (inclui subprocesso real na engine externa)
 npm run typecheck
 npm run verify:e2e
 ```

@@ -2,116 +2,118 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { env } from './config/env';
+import {
+  dispatchRenderToEngine,
+  normalizeStoryboardScenes,
+  validateBridgePayload,
+} from './engine_bridge';
 import { runIngestion } from './ingestion';
 import { closeDb, initDb, insertContentItem, listContent } from './ingestion/db';
-import { convertAlignmentToWords } from './orchestration/elevenlabs';
-import { validateVideoScript } from './orchestration/llm';
 import { formatScriptToMarkdown, parseApprovedMarkdown } from './orchestration/obsidian';
-import { cleanRuntimeAssets, renderVideo } from './orchestration/render';
-import { captureDarkScreenshot } from './orchestration/screenshot';
-import { generateNarration } from './orchestration/tts_dispatcher';
-import type { ContentItem, RenderPayload, TimingsPayload, VideoScript } from './types';
+import type { BridgeGroqPayload, ContentItem } from './types';
 
-function testAlignmentConversion(): void {
-  const words = convertAlignmentToWords({
-    characters: ['A', 'g', 'e', 'n', 't', ' ', 'M', 'C', 'P'],
-    character_start_times_seconds: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.38, 0.44],
-    character_end_times_seconds: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.38, 0.44, 0.52],
-  });
+function testBridgeValidationAndZGapFix(): void {
+  const rawPayload = {
+    title: 'Bridge Z-Gap & Env Sanitization',
+    hook_audio: 'Teste rápido do contrato da engine externa.',
+    body_audio: 'Garante separação mínima de profundidade e cores HEX válidas.',
+    env_vars: {
+      REMOTION_APP_ACCENT_COLOR: 'cor-invalida',
+      REMOTION_APP_ALERT_COLOR: '#F5A524',
+      REMOTION_APP_SPRING_SPEED: 1.25,
+      REMOTION_APP_OUTPUT_FILENAME: 'meu episodio teste',
+    },
+    storyboard: [
+      {
+        id: 'scene-01',
+        name: '01 · Hook',
+        durationInSeconds: 2,
+        backdrop: { theme: 'dark-tech', zDepth: -780 },
+        camera: {
+          from: { cameraX: -20, cameraY: 10, cameraZ: -10, tiltX: 2, tiltY: -3, zoom: 0.94 },
+          to: { cameraX: 0, cameraY: 0, cameraZ: 30, tiltX: 0, tiltY: 1, zoom: 1.05 },
+        },
+        text: { headline: 'Colisão proposital', z: 85, variant: 'pop', font: 'display', position: 'top' },
+        ui: {
+          type: 'TerminalWindow',
+          placement: { x: 0, y: 540, z: 80, rotateX: 1, rotateY: -3, rotateZ: 0, scale: 1.04 },
+          states: { title: 'zsh', activeCommand: 'npm run bridge', isFocused: true },
+        },
+        transitionOut: 'cut',
+      },
+    ],
+  };
 
-  assert.equal(words.length, 2);
-  assert.deepEqual(words[0], { word: 'Agent', startSec: 0.0, endSec: 0.25 });
-  assert.deepEqual(words[1], { word: 'MCP', startSec: 0.3, endSec: 0.52 });
-  console.log('[verify] 1/6 convertAlignmentToWords OK');
+  const validated = validateBridgePayload(rawPayload);
+  assert.equal(validated.env_vars.REMOTION_APP_ACCENT_COLOR, '#32E6E2');
+  assert.equal(validated.env_vars.REMOTION_APP_OUTPUT_FILENAME, 'meu-episodio-teste.mp4');
+  assert.ok(
+    Math.abs(validated.storyboard[0].text.z - validated.storyboard[0].ui.placement.z) >= 40,
+    'normalizeStoryboardScenes deve corrigir colisão Z automaticamente',
+  );
+
+  const wrappedScenes = normalizeStoryboardScenes({ scenes: rawPayload.storyboard }, 'Fallback');
+  assert.equal(wrappedScenes.length, 1);
+
+  console.log('[verify] 1/4 Bridge schema + correção automática de Z-gap OK');
 }
 
-function testObsidianRoundtripAndMappers(): void {
+function testObsidianRoundtrip(): void {
   const sampleItem: ContentItem = {
     id: 42,
     source: 'hackernews',
     url: 'https://news.ycombinator.com',
-    title: 'Teste Storyboard 2.5D Completo',
-    raw_text: 'Payload de teste para validação completa da Cinematic Engine 2.5D.',
+    title: 'Teste Bridge Obsidian',
+    raw_text: 'Payload de teste para validar roundtrip Markdown do bridge externo.',
     status: 'pending',
   };
 
-  const sampleScript: VideoScript = {
-    title: 'Automação 2.5D Sem Desculpas',
-    hook_audio: 'Pare de pagar caro em setup manual.',
-    body_audio: 'Automatize ingestão, roteiro storyboard e render 2.5D em uma única esteira.',
+  const samplePayload = validateBridgePayload({
+    title: 'Episódio Bridge 2.5D',
+    hook_audio: 'Hook de teste.',
+    body_audio: 'Corpo do episódio de teste.',
+    env_vars: {
+      REMOTION_APP_ACCENT_COLOR: '#32E6E2',
+      REMOTION_APP_OUTPUT_FILENAME: 'episodio-bridge.mp4',
+    },
     storyboard: [
       {
-        camera_action: 'zoom_out',
-        camera_target: 'character',
-        '3d_text_overlay': 'Pipeline 2.5D ativo',
-        parallax_asset: 'terminal_window',
-        asset_content: '$ npm run verify:e2e',
-        background_scene: 'cyber_office',
-        character_pose: 'pointing',
-        vfx: 'glitch',
-        highlight_keywords: ['Pipeline', '2.5D'],
+        id: 'scene-01-news',
+        name: '01 · Wire',
+        durationInSeconds: 2.5,
+        backdrop: { theme: 'dark-tech', showDarkGradient: true, showSciFiGrid: true, showAsciiPattern: true, zDepth: -780 },
+        camera: {
+          from: { cameraX: -20, cameraY: 12, cameraZ: -10, tiltX: 2, tiltY: -4, zoom: 0.95 },
+          to: { cameraX: 8, cameraY: -6, cameraZ: 30, tiltX: -1, tiltY: 2, zoom: 1.05 },
+        },
+        text: { badge: 'WIRE', headline: 'Bridge ativo', startFrame: 4, variant: 'pop', font: 'display', position: 'top', z: 150 },
+        ui: {
+          type: 'NewsArticleCard',
+          placement: { x: 0, y: 540, z: 80, rotateX: 1.5, rotateY: -3, rotateZ: -0.5, scale: 1.05 },
+          states: { source: 'HN', title: 'Teste Bridge', summary: 'Resumo curto', isFocused: true },
+        },
+        transitionOut: 'cut',
       },
     ],
-    highlight_words: [{ word: 'caro', color: '#FF4444' }],
-    camera_events: [{ trigger_word_index: 2, action: 'shake', target: 'center' }],
-    visual_events: [{ trigger_word_index: 5, component: 'ui_notification', text: 'Comenta SKILL' }],
-  };
+  });
 
-  const pendingMd = formatScriptToMarkdown(sampleItem, sampleScript);
+  const pendingMd = formatScriptToMarkdown(sampleItem, samplePayload);
   assert.equal(parseApprovedMarkdown('SensLabs/Vault/test.md', pendingMd), null);
 
   const approvedMd = pendingMd.replace('#pending_review', '#approved');
   const parsed = parseApprovedMarkdown('SensLabs/Vault/test.md', approvedMd);
   assert.ok(parsed !== null);
   assert.equal(parsed.contentId, 42);
-  assert.equal(parsed.sourceUrl, 'https://news.ycombinator.com');
-  assert.equal(parsed.script.storyboard[0].background_scene, 'cyber_office');
-  assert.equal(parsed.script.storyboard[0].vfx, 'glitch');
-  assert.equal(parsed.script.highlight_words?.[0].color, '#FF4444');
-  assert.equal(parsed.script.camera_events?.[0].action, 'shake');
-  assert.equal(parsed.script.visual_events?.[0].component, 'ui_notification');
+  assert.equal(parsed.script.env_vars.REMOTION_APP_OUTPUT_FILENAME, 'episodio-bridge.mp4');
+  assert.equal(parsed.script.storyboard[0].ui.type, 'NewsArticleCard');
 
-  // Legacy visual_commands mapper
-  const legacyParsed = validateVideoScript({
-    title: 'Legado Compatível',
-    hook_audio: 'Hook legado.',
-    body_audio: 'Corpo legado com fallback.',
-    visual_commands: [
-      {
-        type: 'terminal',
-        text_content: '$ echo ok',
-        highlight_keywords: ['ok'],
-      },
-    ],
-  });
-  assert.equal(legacyParsed.storyboard[0].parallax_asset, 'terminal_window');
-  assert.equal(legacyParsed.storyboard[0].asset_content, '$ echo ok');
-
-  // audio_script split fallback
-  const audioScriptParsed = validateVideoScript({
-    title: 'Audio Script Único',
-    audio_script: 'Pare de perder tempo! Use ferramentas open source hoje mesmo no seu código.',
-    storyboard: [
-      {
-        camera_action: 'zoom_in',
-        '3d_text_overlay': 'Open source grátis',
-        parallax_asset: 'floating_icon',
-        asset_content: 'supabase',
-        highlight_keywords: ['grátis'],
-      },
-    ],
-  });
-  assert.ok(audioScriptParsed.hook_audio.length > 0);
-  assert.ok(audioScriptParsed.body_audio.length > 0);
-
-  console.log('[verify] 2/6 Obsidian Storyboard + mappers 2.5D/legado OK');
+  console.log('[verify] 2/4 Obsidian Markdown roundtrip OK');
 }
 
 async function testLiveIngestion(): Promise<void> {
   const first = await runIngestion();
   assert.ok(first.fetchedGithub + first.fetchedHackerNews > 0, 'Ingestão deve retornar itens reais');
 
-  // Testa deduplicação determinística no SQLite tentando reinserir um item já existente
   await initDb();
   try {
     const existing = await listContent(1);
@@ -129,104 +131,161 @@ async function testLiveIngestion(): Promise<void> {
   }
 
   console.log(
-    `[verify] 3/6 Ingestão live + deduplicação OK (GitHub=${first.fetchedGithub}, HN=${first.fetchedHackerNews})`,
+    `[verify] 3/4 Ingestão live + deduplicação OK (GitHub=${first.fetchedGithub}, HN=${first.fetchedHackerNews})`,
   );
 }
 
-async function testPlaywrightScreenshot(): Promise<string> {
-  const screenshotPath = await captureDarkScreenshot(
-    'https://news.ycombinator.com',
-    'assets/screenshot.png',
-  );
-  const stats = fs.statSync(screenshotPath);
-  assert.ok(stats.size > 10_000, `Screenshot muito pequeno (${stats.size} bytes)`);
-  console.log(`[verify] 4/6 Playwright dark screenshot OK (${stats.size} bytes)`);
-  return screenshotPath;
-}
+async function testExternalEngineBridgeSubprocess(): Promise<void> {
+  const engineEnvPath = path.resolve(env.ENGINE_25D_ROOT, '.env');
+  const storyboardPath = path.resolve(env.ENGINE_25D_STORYBOARD_PATH);
 
-async function testLocalDevTts(): Promise<TimingsPayload> {
-  const mutableEnv = env as { ENV: string };
-  const prevEnv = mutableEnv.ENV;
-  mutableEnv.ENV = 'development';
+  const hadEngineEnv = fs.existsSync(engineEnvPath);
+  const originalEngineEnv = hadEngineEnv ? fs.readFileSync(engineEnvPath, 'utf-8') : null;
+  const originalStoryboard = fs.readFileSync(storyboardPath, 'utf-8');
+
+  let renderedFilePath: string | null = null;
 
   try {
-    const sampleScript: VideoScript = {
-      title: 'Teste Local TTS',
-      hook_audio: 'Você ainda paga caro em ferramentas fechadas?',
-      body_audio: 'Com código open source e Supabase local você sobe tudo grátis hoje mesmo.',
+    const testPayload: BridgeGroqPayload = validateBridgePayload({
+      title: 'E2E External Engine Bridge',
+      hook_audio: 'Bridge ativo.',
+      body_audio: 'Teste de renderização externa na cinematic-engine-lab-2.5d.',
+      env_vars: {
+        ENV: 'production',
+        DEBUG: 'false',
+        REMOTION_APP_ACCENT_COLOR: '#32E6E2',
+        REMOTION_APP_ALERT_COLOR: '#F5A524',
+        REMOTION_APP_WINDOW_BG: '#0b0e14',
+        REMOTION_APP_DIFF_ADD_COLOR: '#10b981',
+        REMOTION_APP_DIFF_REMOVE_COLOR: '#ef4444',
+        REMOTION_APP_HANDLE: '@senslabs',
+        REMOTION_APP_DIRECTOR_NAME: 'MIZAK',
+        REMOTION_APP_BRAND_NAME: 'SENS LABS',
+        REMOTION_APP_CTA_KEYWORD: 'BRIDGE',
+        REMOTION_APP_SPRING_SPEED: '1.1',
+        REMOTION_APP_ENABLE_HEAVY_PARTICLES: 'true',
+        REMOTION_APP_OUTPUT_FILENAME: 'verify-bridge-test.mp4',
+      },
       storyboard: [
         {
-          camera_action: 'zoom_out',
-          '3d_text_overlay': 'TTS Local Grátis',
-          parallax_asset: 'floating_icon',
-          asset_content: 'supabase',
-          highlight_keywords: ['Grátis'],
+          id: 'scene-01-bridge',
+          name: '01 · Bridge Wire',
+          durationInSeconds: 2,
+          backdrop: {
+            theme: 'dark-tech',
+            showDarkGradient: true,
+            showSciFiGrid: true,
+            showAsciiPattern: true,
+            zDepth: -780,
+          },
+          camera: {
+            from: { cameraX: -24, cameraY: 14, cameraZ: -20, tiltX: 2, tiltY: -4, zoom: 0.94 },
+            to: { cameraX: 8, cameraY: -6, cameraZ: 35, tiltX: -1, tiltY: 2, zoom: 1.06 },
+          },
+          text: {
+            badge: 'BRIDGE // LIVE',
+            headline: 'Engine Externa 2.5D',
+            startFrame: 4,
+            variant: 'pop',
+            font: 'display',
+            position: 'top',
+            z: 155,
+            highlights: {
+              Externa: { color: '#32E6E2', scaleBoost: 1.15, glow: true, glowColor: 'rgba(50,230,226,0.7)' },
+              '2.5D': { color: '#F5A524', scaleBoost: 1.15, glow: true, glowColor: 'rgba(245,165,36,0.7)' },
+            },
+          },
+          ui: {
+            type: 'TerminalWindow',
+            placement: { x: 0, y: 600, z: 85, rotateX: 2, rotateY: -3, rotateZ: -0.5, scale: 1.06 },
+            states: {
+              title: 'zsh — engine-bridge',
+              activeCommand: 'npm run render:storyboard',
+              isFocused: true,
+              clickStartFrame: 25,
+              clickDuration: 12,
+              clickTarget: 'run',
+              loadingStartFrame: 28,
+              cursorState: 'pointer',
+              cursorStart: { x: 320, y: 210 },
+              cursorEnd: { x: 700, y: 22 },
+            },
+          },
+          transitionOut: 'cut',
+        },
+        {
+          id: 'scene-02-diff',
+          name: '02 · Clean Diff',
+          durationInSeconds: 2,
+          backdrop: {
+            theme: 'dracula',
+            showDarkGradient: true,
+            showSciFiGrid: true,
+            showAsciiPattern: false,
+            zDepth: -780,
+          },
+          camera: {
+            from: { cameraX: 20, cameraY: -10, cameraZ: 0, tiltX: -1.5, tiltY: 3, zoom: 0.96 },
+            to: { cameraX: 0, cameraY: 0, cameraZ: 40, tiltX: 0, tiltY: -2, zoom: 1.05 },
+          },
+          text: {
+            badge: 'ZERO_LOCAL_RENDER',
+            headline: 'Output em outputs/',
+            startFrame: 4,
+            variant: 'slam',
+            font: 'display',
+            position: 'top',
+            z: 160,
+            highlights: {
+              'outputs/': { color: '#32E6E2', font: 'mono', scaleBoost: 1.16, glow: true },
+            },
+          },
+          ui: {
+            type: 'CodeDiffWindow',
+            placement: { x: 0, y: 560, z: 85, rotateX: 1.5, rotateY: 3, rotateZ: 0.6, scale: 1.05 },
+            states: {
+              filePath: 'src/engine_bridge/index.ts',
+              contextLines: ['export async function dispatchRenderToEngine(payload) {'],
+              removedLines: ['  await localRemotionRender();'],
+              addedLines: ['  await triggerEngineRender(payload.env_vars);'],
+              isFocused: true,
+            },
+          },
+          transitionOut: 'none',
         },
       ],
-    };
+    });
 
-    const timings = await generateNarration(sampleScript);
-    const audioPath = path.resolve(process.cwd(), 'assets/audio.mp3');
-    assert.ok(fs.existsSync(audioPath), 'assets/audio.mp3 deve existir');
-    const audioStats = fs.statSync(audioPath);
-    assert.ok(audioStats.size > 1000, `assets/audio.mp3 muito pequeno (${audioStats.size} bytes)`);
-    assert.ok(timings.words.length > 0, 'timings.words deve conter palavras');
-    console.log(
-      `[verify] 5/6 Local TTS (ENV=development) OK (${audioStats.size} bytes, ${timings.words.length} words)`,
+    const result = await dispatchRenderToEngine(testPayload);
+    renderedFilePath = result.outputFilePath;
+
+    assert.ok(fs.existsSync(result.outputFilePath), `Arquivo não encontrado em outputs/: ${result.outputFilePath}`);
+    const stats = fs.statSync(result.outputFilePath);
+    assert.ok(stats.size > 100_000, `MP4 muito pequeno: ${stats.size} bytes`);
+    assert.ok(
+      result.outputFilePath.toLowerCase().includes(`${path.sep}outputs${path.sep}`),
+      'MP4 deve estar dentro de ContentAITech/outputs/',
     );
-    return timings;
+    console.log(`[verify] 4/4 External Engine Bridge subprocess OK (${stats.size} bytes -> ${result.filename})`);
   } finally {
-    mutableEnv.ENV = prevEnv;
-  }
-}
-
-async function testRemotionRenderAndCleanup(timings: TimingsPayload): Promise<void> {
-  const renderFile = path.resolve(process.cwd(), 'data/current_render.json');
-  const originalJson = fs.readFileSync(renderFile, 'utf-8');
-  const payload = JSON.parse(originalJson) as RenderPayload;
-
-  try {
-    const withAssets: RenderPayload = {
-      ...payload,
-      hasScreenshot: true,
-      screenshotFile: 'screenshot.png',
-      hasAudio: true,
-      audioFile: 'audio.mp3',
-      timingsFile: 'timings.json',
-      durationSec: timings.durationSec,
-      words: timings.words,
-    };
-    fs.writeFileSync(renderFile, JSON.stringify(withAssets, null, 2), 'utf-8');
-
-    const videoPath = await renderVideo('out/video_final.mp4');
-    const videoStats = fs.statSync(videoPath);
-    assert.ok(videoStats.size > 100_000, `Vídeo muito pequeno (${videoStats.size} bytes)`);
-
-    const removed = await cleanRuntimeAssets();
-    assert.ok(removed.includes('screenshot.png'), 'assets/screenshot.png deve ser limpo');
-    assert.ok(removed.includes('audio.mp3'), 'assets/audio.mp3 deve ser limpo');
-    assert.ok(removed.includes('timings.json'), 'assets/timings.json deve ser limpo');
-    assert.equal(fs.existsSync(path.resolve(process.cwd(), 'assets/screenshot.png')), false);
-    assert.equal(fs.existsSync(path.resolve(process.cwd(), 'assets/audio.mp3')), false);
-    assert.equal(
-      fs.existsSync(path.resolve(process.cwd(), 'assets/fonts/.gitkeep')),
-      true,
-      'assets/fonts/.gitkeep deve ser preservado',
-    );
-    console.log(`[verify] 6/6 Remotion 2.5D render (${videoStats.size} bytes) + limpeza OK`);
-  } finally {
-    fs.writeFileSync(renderFile, originalJson, 'utf-8');
+    if (renderedFilePath && fs.existsSync(renderedFilePath)) {
+      fs.unlinkSync(renderedFilePath);
+    }
+    if (hadEngineEnv && originalEngineEnv !== null) {
+      fs.writeFileSync(engineEnvPath, originalEngineEnv, 'utf-8');
+    } else if (!hadEngineEnv && fs.existsSync(engineEnvPath)) {
+      fs.unlinkSync(engineEnvPath);
+    }
+    fs.writeFileSync(storyboardPath, originalStoryboard, 'utf-8');
   }
 }
 
 async function main(): Promise<void> {
-  testAlignmentConversion();
-  testObsidianRoundtripAndMappers();
+  testBridgeValidationAndZGapFix();
+  testObsidianRoundtrip();
   await testLiveIngestion();
-  await testPlaywrightScreenshot();
-  const timings = await testLocalDevTts();
-  await testRemotionRenderAndCleanup(timings);
-  console.log('[verify] Todos os 6 checks E2E passaram com sucesso.');
+  await testExternalEngineBridgeSubprocess();
+  console.log('[verify] Todos os 4 checks E2E passaram com sucesso.');
 }
 
 main().catch((err) => {

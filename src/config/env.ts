@@ -54,11 +54,19 @@ export const env = {
 
   GROQ_MODEL: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
   GROQ_TEMPERATURE: parseNumber(process.env.GROQ_TEMPERATURE, 0.2),
-  GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 2048),
+  GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 4096),
   GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
   GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
   GROQ_SYSTEM_PROMPT: (process.env.GROQ_SYSTEM_PROMPT ?? '').trim(),
+
+  ENGINE_25D_ROOT:
+    (process.env.ENGINE_25D_ROOT ?? 'C:/Sens/Design/engines/cinematic-engine-lab-2.5d').trim(),
+  ENGINE_25D_STORYBOARD_PATH: (
+    process.env.ENGINE_25D_STORYBOARD_PATH ??
+    'C:/Sens/Design/engines/cinematic-engine-lab-2.5d/src/data/mock_storyboard.json'
+  ).trim(),
+  OUTPUTS_DIR: (process.env.OUTPUTS_DIR ?? 'outputs').trim(),
 
   ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID ?? 'pNInz6obpgDQGcFmaJgB',
   ELEVENLABS_MODEL_ID: process.env.ELEVENLABS_MODEL_ID ?? 'eleven_multilingual_v2',
@@ -100,7 +108,6 @@ export const env = {
 
   CRON_APPROVAL_SCHEDULE: process.env.CRON_APPROVAL_SCHEDULE ?? '*/10 * * * *',
   SQLITE_DB_PATH: process.env.SQLITE_DB_PATH ?? 'data/content_pool.db',
-  VIDEO_FPS: parseNumber(process.env.VIDEO_FPS, 30),
 } as const;
 
 export type EnvKey = keyof typeof env;

@@ -1,0 +1,425 @@
+import Groq from 'groq-sdk';
+import { env, requireEnv } from '../config/env';
+import { failFastOnRateLimit } from '../config/http';
+import { ENGINE_25D_DOSSIER } from './dossier';
+import type {
+  BridgeGroqPayload,
+  EngineBackdropTheme,
+  EngineCameraPose,
+  EngineCursorState,
+  EngineEnvVars,
+  EngineHighlightStyle,
+  EngineStoryboardConfig,
+  EngineStoryboardScene,
+  EngineTextFont,
+  EngineTextPosition,
+  EngineTextVariant,
+  EngineTransitionOut,
+  EngineUiStates,
+  EngineUiType,
+} from './types';
+
+const VALID_BACKDROP_THEMES: ReadonlySet<EngineBackdropTheme> = new Set([
+  'dracula',
+  'cyber',
+  'obsidian',
+  'dark-tech',
+]);
+const VALID_TEXT_VARIANTS: ReadonlySet<EngineTextVariant> = new Set([
+  'pop',
+  'slam',
+  'slideUp',
+  'orbitPop',
+]);
+const VALID_TEXT_FONTS: ReadonlySet<EngineTextFont> = new Set(['display', 'impact', 'mono']);
+const VALID_TEXT_POSITIONS: ReadonlySet<EngineTextPosition> = new Set(['top', 'center', 'bottom']);
+const VALID_TRANSITIONS: ReadonlySet<EngineTransitionOut> = new Set([
+  'none',
+  'grid-orange',
+  'flash-white',
+  'cut',
+]);
+const VALID_UI_TYPES: ReadonlySet<EngineUiType> = new Set([
+  'ExplorerFolders',
+  'VSCodeDracula',
+  'TerminalWindow',
+  'BrowserWindow',
+  'AppleMonitor',
+  'NewsArticleCard',
+  'PromptInterface',
+  'CodeDiffWindow',
+  'None',
+]);
+const VALID_CURSOR_STATES: ReadonlySet<EngineCursorState> = new Set([
+  'default',
+  'pointer',
+  'loading',
+  'clicking',
+  'text',
+]);
+
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const MIN_Z_GAP = 40;
+
+function slugify(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'episodio-dark-tech'
+  );
+}
+
+function coerceHex(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function coerceNumber(raw: unknown, fallback: number): number {
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function coercePositive(raw: unknown, fallback: number): number {
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? num : fallback;
+}
+
+function coerceEnum<T extends string>(raw: unknown, allowed: ReadonlySet<T>, fallback: T): T {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim() as T;
+  return allowed.has(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeOutputFilename(raw: unknown, fallbackSlug: string): string {
+  const fallback = `${fallbackSlug}.mp4`;
+  if (typeof raw !== 'string' || !raw.trim()) return fallback;
+  const base = raw.trim().split(/[\\/]/).pop()?.replace(/[^a-zA-Z0-9._-]/g, '-');
+  if (!base) return fallback;
+  return base.toLowerCase().endsWith('.mp4') ? base : `${base}.mp4`;
+}
+
+export function sanitizeEnvVars(raw: unknown, titleSlug: string): EngineEnvVars {
+  const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const speedNum = Math.min(4.0, Math.max(0.2, coercePositive(obj.REMOTION_APP_SPRING_SPEED, 1.0)));
+  const heavyRaw = String(obj.REMOTION_APP_ENABLE_HEAVY_PARTICLES ?? 'true').trim().toLowerCase();
+
+  return {
+    ENV: 'production',
+    DEBUG: 'false',
+    REMOTION_APP_ACCENT_COLOR: coerceHex(obj.REMOTION_APP_ACCENT_COLOR, '#32E6E2'),
+    REMOTION_APP_ALERT_COLOR: coerceHex(obj.REMOTION_APP_ALERT_COLOR, '#F5A524'),
+    REMOTION_APP_WINDOW_BG: coerceHex(obj.REMOTION_APP_WINDOW_BG, '#0b0e14'),
+    REMOTION_APP_DIFF_ADD_COLOR: coerceHex(obj.REMOTION_APP_DIFF_ADD_COLOR, '#10b981'),
+    REMOTION_APP_DIFF_REMOVE_COLOR: coerceHex(obj.REMOTION_APP_DIFF_REMOVE_COLOR, '#ef4444'),
+    REMOTION_APP_HANDLE:
+      typeof obj.REMOTION_APP_HANDLE === 'string' && obj.REMOTION_APP_HANDLE.trim()
+        ? obj.REMOTION_APP_HANDLE.trim()
+        : '@meowmultiversoia',
+    REMOTION_APP_DIRECTOR_NAME:
+      typeof obj.REMOTION_APP_DIRECTOR_NAME === 'string' && obj.REMOTION_APP_DIRECTOR_NAME.trim()
+        ? obj.REMOTION_APP_DIRECTOR_NAME.trim()
+        : 'MIZAK',
+    REMOTION_APP_BRAND_NAME:
+      typeof obj.REMOTION_APP_BRAND_NAME === 'string' && obj.REMOTION_APP_BRAND_NAME.trim()
+        ? obj.REMOTION_APP_BRAND_NAME.trim()
+        : 'SENS LABS',
+    REMOTION_APP_CTA_KEYWORD:
+      typeof obj.REMOTION_APP_CTA_KEYWORD === 'string' && obj.REMOTION_APP_CTA_KEYWORD.trim()
+        ? obj.REMOTION_APP_CTA_KEYWORD.trim()
+        : 'SKILL',
+    REMOTION_APP_SPRING_SPEED: speedNum.toFixed(2).replace(/\.00$/, '.0'),
+    REMOTION_APP_ENABLE_HEAVY_PARTICLES: heavyRaw === 'false' || heavyRaw === '0' ? 'false' : 'true',
+    REMOTION_APP_OUTPUT_FILENAME: sanitizeOutputFilename(obj.REMOTION_APP_OUTPUT_FILENAME, titleSlug),
+  };
+}
+
+function normalizeCameraPose(raw: unknown, fallbackZoom: number): EngineCameraPose {
+  const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    cameraX: coerceNumber(obj.cameraX, 0),
+    cameraY: coerceNumber(obj.cameraY, 0),
+    cameraZ: coerceNumber(obj.cameraZ, 0),
+    tiltX: coerceNumber(obj.tiltX, 0),
+    tiltY: coerceNumber(obj.tiltY, 0),
+    zoom: coercePositive(obj.zoom, fallbackZoom),
+  };
+}
+
+function normalizeHighlights(
+  raw: unknown,
+): Record<string, EngineHighlightStyle> | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const allowedFonts = new Set(['display', 'impact', 'mono', 'code', 'pixel', 'ui']);
+  const out: Record<string, EngineHighlightStyle> = {};
+
+  for (const [word, styleRaw] of Object.entries(raw as Record<string, unknown>)) {
+    if (!word.trim() || typeof styleRaw !== 'object' || styleRaw === null) continue;
+    const s = styleRaw as Record<string, unknown>;
+    const fontStr = typeof s.font === 'string' && allowedFonts.has(s.font) ? s.font : undefined;
+    out[word] = {
+      ...(typeof s.color === 'string' && s.color.trim() ? { color: s.color.trim() } : {}),
+      ...(Number.isFinite(Number(s.scaleBoost)) && Number(s.scaleBoost) > 0
+        ? { scaleBoost: Number(s.scaleBoost) }
+        : {}),
+      ...(fontStr ? { font: fontStr as EngineHighlightStyle['font'] } : {}),
+      ...(typeof s.glow === 'boolean' ? { glow: s.glow } : {}),
+      ...(typeof s.glowColor === 'string' && s.glowColor.trim()
+        ? { glowColor: s.glowColor.trim() }
+        : {}),
+    };
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeUiStates(raw: unknown): EngineUiStates | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const s = raw as Record<string, unknown>;
+  const states: EngineUiStates = { ...s };
+
+  if (s.cursorState !== undefined) {
+    states.cursorState = coerceEnum(s.cursorState, VALID_CURSOR_STATES, 'pointer');
+  }
+  if (s.loadingStartFrame !== undefined) {
+    states.loadingStartFrame = Math.max(0, Math.round(coerceNumber(s.loadingStartFrame, 60)));
+  }
+  if (s.clickStartFrame !== undefined) {
+    states.clickStartFrame = Math.max(0, Math.round(coerceNumber(s.clickStartFrame, 55)));
+  }
+  if (s.clickDuration !== undefined) {
+    states.clickDuration = Math.max(1, Math.round(coercePositive(s.clickDuration, 14)));
+  }
+  return states;
+}
+
+export function normalizeStoryboardScenes(
+  rawStoryboard: unknown,
+  fallbackTitle: string,
+): EngineStoryboardScene[] {
+  const sceneArray = Array.isArray(rawStoryboard)
+    ? rawStoryboard
+    : typeof rawStoryboard === 'object' &&
+        rawStoryboard !== null &&
+        Array.isArray((rawStoryboard as { scenes?: unknown }).scenes)
+      ? (rawStoryboard as { scenes: unknown[] }).scenes
+      : null;
+
+  if (!sceneArray || sceneArray.length === 0) {
+    throw new Error('Storyboard inválido: array de cenas não vazio é obrigatório.');
+  }
+
+  return sceneArray.slice(0, 6).map((rawScene, idx) => {
+    const sc = (typeof rawScene === 'object' && rawScene !== null ? rawScene : {}) as Record<
+      string,
+      unknown
+    >;
+
+    const backdropRaw = (
+      typeof sc.backdrop === 'object' && sc.backdrop !== null ? sc.backdrop : {}
+    ) as Record<string, unknown>;
+    const zDepth = coerceNumber(backdropRaw.zDepth, -780);
+
+    const cameraRaw = (
+      typeof sc.camera === 'object' && sc.camera !== null ? sc.camera : {}
+    ) as Record<string, unknown>;
+
+    const textRaw = (
+      typeof sc.text === 'object' && sc.text !== null ? sc.text : {}
+    ) as Record<string, unknown>;
+    const headline =
+      typeof textRaw.headline === 'string' && textRaw.headline.trim()
+        ? textRaw.headline.trim()
+        : fallbackTitle;
+
+    const uiRaw = (typeof sc.ui === 'object' && sc.ui !== null ? sc.ui : {}) as Record<
+      string,
+      unknown
+    >;
+    const uiType = coerceEnum(uiRaw.type ?? uiRaw.component, VALID_UI_TYPES, 'NewsArticleCard');
+
+    const placementRaw = (
+      typeof uiRaw.placement === 'object' && uiRaw.placement !== null ? uiRaw.placement : {}
+    ) as Record<string, unknown>;
+
+    let uiZ = coerceNumber(placementRaw.z, 80);
+    // Garante ui.placement.z - backdrop.zDepth >= 40 (regra Zod superRefine)
+    if (uiType !== 'None' && uiZ - zDepth < MIN_Z_GAP) {
+      uiZ = zDepth + MIN_Z_GAP + 40;
+    }
+
+    let textZ = coerceNumber(textRaw.z, uiZ + 70);
+    // Garante |text.z - ui.placement.z| >= 40 (regra Zod superRefine)
+    if (uiType !== 'None' && headline.length > 0 && Math.abs(textZ - uiZ) < MIN_Z_GAP) {
+      textZ = uiZ + 60;
+    }
+
+    return {
+      id:
+        typeof sc.id === 'string' && sc.id.trim()
+          ? sc.id.trim()
+          : `scene-${String(idx + 1).padStart(2, '0')}`,
+      name:
+        typeof sc.name === 'string' && sc.name.trim()
+          ? sc.name.trim()
+          : `Cena ${idx + 1}`,
+      durationInSeconds: Math.min(8, Math.max(1.5, coercePositive(sc.durationInSeconds, 3.5))),
+      backdrop: {
+        theme: coerceEnum(backdropRaw.theme, VALID_BACKDROP_THEMES, 'dark-tech'),
+        showDarkGradient:
+          typeof backdropRaw.showDarkGradient === 'boolean' ? backdropRaw.showDarkGradient : true,
+        showSciFiGrid:
+          typeof backdropRaw.showSciFiGrid === 'boolean' ? backdropRaw.showSciFiGrid : true,
+        showAsciiPattern:
+          typeof backdropRaw.showAsciiPattern === 'boolean' ? backdropRaw.showAsciiPattern : true,
+        zDepth,
+      },
+      camera: {
+        from: normalizeCameraPose(cameraRaw.from, 0.94),
+        to: normalizeCameraPose(cameraRaw.to, 1.07),
+      },
+      text: {
+        ...(typeof textRaw.badge === 'string' && textRaw.badge.trim()
+          ? { badge: textRaw.badge.trim() }
+          : {}),
+        headline,
+        startFrame: Math.max(0, Math.round(coerceNumber(textRaw.startFrame, 5))),
+        variant: coerceEnum(textRaw.variant, VALID_TEXT_VARIANTS, 'pop'),
+        font: coerceEnum(textRaw.font, VALID_TEXT_FONTS, 'display'),
+        position: coerceEnum(textRaw.position, VALID_TEXT_POSITIONS, 'top'),
+        z: textZ,
+        highlights: normalizeHighlights(textRaw.highlights),
+      },
+      ui: {
+        type: uiType,
+        placement: {
+          x: coerceNumber(placementRaw.x, 0),
+          y: coerceNumber(placementRaw.y, 550),
+          z: uiZ,
+          rotateX: coerceNumber(placementRaw.rotateX, 1.5),
+          rotateY: coerceNumber(placementRaw.rotateY, -4),
+          rotateZ: coerceNumber(placementRaw.rotateZ, -0.6),
+          scale: coercePositive(placementRaw.scale, 1.05),
+        },
+        states: normalizeUiStates(uiRaw.states),
+      },
+      transitionOut: coerceEnum(sc.transitionOut, VALID_TRANSITIONS, 'cut'),
+    };
+  });
+}
+
+export function validateBridgePayload(raw: unknown): BridgeGroqPayload {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new Error('Payload JSON inválido: objeto esperado.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+  if (!title) {
+    throw new Error('Payload JSON inválido: campo "title" obrigatório.');
+  }
+
+  const hookAudio = typeof obj.hook_audio === 'string' ? obj.hook_audio.trim() : undefined;
+  const bodyAudio = typeof obj.body_audio === 'string' ? obj.body_audio.trim() : undefined;
+  const titleSlug = slugify(title);
+  const envVars = sanitizeEnvVars(obj.env_vars, titleSlug);
+  const storyboard = normalizeStoryboardScenes(obj.storyboard, title);
+
+  return {
+    title,
+    ...(hookAudio ? { hook_audio: hookAudio } : {}),
+    ...(bodyAudio ? { body_audio: bodyAudio } : {}),
+    env_vars: envVars,
+    storyboard,
+  };
+}
+
+export function buildEngineStoryboardConfig(payload: BridgeGroqPayload): EngineStoryboardConfig {
+  return {
+    title: payload.title,
+    fps: 30,
+    width: 1080,
+    height: 1920,
+    perspective: 1000,
+    scenes: payload.storyboard,
+  };
+}
+
+export function extractFailedGeneration(err: unknown): string | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const errObj = err as {
+    error?: {
+      failed_generation?: unknown;
+      error?: { failed_generation?: unknown };
+    };
+  };
+  const direct = errObj.error?.failed_generation;
+  if (typeof direct === 'string' && direct.trim().length > 0) return direct;
+  const nested = errObj.error?.error?.failed_generation;
+  if (typeof nested === 'string' && nested.trim().length > 0) return nested;
+  return undefined;
+}
+
+export async function generateBridgePayload(input: {
+  id?: number;
+  source?: string;
+  title: string;
+  url?: string;
+  raw_text: string;
+}): Promise<BridgeGroqPayload> {
+  const apiKey = requireEnv('GROQ_API_KEY');
+  const envPrompt = requireEnv('GROQ_SYSTEM_PROMPT');
+  const systemPrompt = `${envPrompt}\n\n${ENGINE_25D_DOSSIER}`;
+
+  const groq = new Groq({
+    apiKey,
+    timeout: env.GROQ_TIMEOUT_MS,
+    maxRetries: 0,
+  });
+
+  const userPrompt = [
+    `Item ID: ${input.id ?? 'N/A'}`,
+    `Fonte: ${input.source ?? 'manual'}`,
+    `Título: ${input.title}`,
+    `URL: ${input.url ?? 'N/A'}`,
+    `Dados brutos:\n${input.raw_text}`,
+    'Retorne o JSON unificado contendo title, hook_audio, body_audio, env_vars e storyboard para a engine cinematic-engine-lab-2.5d.',
+  ].join('\n\n');
+
+  try {
+    console.log(`[engine_bridge] Consultando Groq (${env.GROQ_MODEL}) para "${input.title}"...`);
+    const completion = await groq.chat.completions.create({
+      model: env.GROQ_MODEL,
+      temperature: env.GROQ_TEMPERATURE,
+      max_completion_tokens: env.GROQ_MAX_COMPLETION_TOKENS,
+      top_p: env.GROQ_TOP_P,
+      ...(env.GROQ_REASONING_EFFORT ? { reasoning_effort: env.GROQ_REASONING_EFFORT } : {}),
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+
+    const content = completion.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error('Resposta vazia da API do Groq.');
+    }
+
+    const parsed: unknown = JSON.parse(content);
+    return validateBridgePayload(parsed);
+  } catch (err) {
+    failFastOnRateLimit('Groq API', err);
+    const failedGeneration = extractFailedGeneration(err);
+    if (failedGeneration) {
+      console.error(
+        '[engine_bridge] Recusa/falha de validação JSON do Groq (failed_generation):',
+        failedGeneration,
+      );
+    }
+    throw err;
+  }
+}

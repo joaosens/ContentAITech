@@ -1,0 +1,63 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { env } from '../config/env';
+import type { EngineEnvVars, EngineStoryboardConfig } from './types';
+
+export function formatEngineEnvContent(envVars: EngineEnvVars): string {
+  const orderedEntries: Array<[string, string | undefined]> = [
+    ['ENV', envVars.ENV ?? 'production'],
+    ['DEBUG', envVars.DEBUG ?? 'false'],
+    ['REMOTION_APP_ACCENT_COLOR', envVars.REMOTION_APP_ACCENT_COLOR],
+    ['REMOTION_APP_ALERT_COLOR', envVars.REMOTION_APP_ALERT_COLOR],
+    ['REMOTION_APP_WINDOW_BG', envVars.REMOTION_APP_WINDOW_BG],
+    ['REMOTION_APP_DIFF_ADD_COLOR', envVars.REMOTION_APP_DIFF_ADD_COLOR],
+    ['REMOTION_APP_DIFF_REMOVE_COLOR', envVars.REMOTION_APP_DIFF_REMOVE_COLOR],
+    ['REMOTION_APP_HANDLE', envVars.REMOTION_APP_HANDLE],
+    ['REMOTION_APP_DIRECTOR_NAME', envVars.REMOTION_APP_DIRECTOR_NAME],
+    ['REMOTION_APP_BRAND_NAME', envVars.REMOTION_APP_BRAND_NAME],
+    ['REMOTION_APP_CTA_KEYWORD', envVars.REMOTION_APP_CTA_KEYWORD],
+    ['REMOTION_APP_SPRING_SPEED', envVars.REMOTION_APP_SPRING_SPEED],
+    ['REMOTION_APP_ENABLE_HEAVY_PARTICLES', envVars.REMOTION_APP_ENABLE_HEAVY_PARTICLES],
+    ['REMOTION_APP_OUTPUT_FILENAME', envVars.REMOTION_APP_OUTPUT_FILENAME],
+  ];
+
+  const lines = [
+    '# Gerado automaticamente por ContentAITech (engine_bridge)',
+    ...orderedEntries
+      .filter(([, value]) => value !== undefined && value !== '')
+      .map(([key, value]) => `${key}=${value}`),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+export function writeEngineEnvFile(
+  envVars: EngineEnvVars,
+  engineRoot = env.ENGINE_25D_ROOT,
+): string {
+  const resolvedRoot = path.resolve(engineRoot);
+  if (!fs.existsSync(resolvedRoot)) {
+    throw new Error(`Diretório da engine externa não encontrado: "${resolvedRoot}"`);
+  }
+
+  const targetEnvPath = path.join(resolvedRoot, '.env');
+  const content = formatEngineEnvContent(envVars);
+  fs.writeFileSync(targetEnvPath, content, 'utf-8');
+  console.log(
+    `[engine_bridge] .env da engine atualizado em "${targetEnvPath}" (arquivo de saída: ${envVars.REMOTION_APP_OUTPUT_FILENAME}).`,
+  );
+  return targetEnvPath;
+}
+
+export function writeEngineStoryboardFile(
+  config: EngineStoryboardConfig,
+  storyboardPath = env.ENGINE_25D_STORYBOARD_PATH,
+): string {
+  const resolvedPath = path.resolve(storyboardPath);
+  fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+  fs.writeFileSync(resolvedPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
+  console.log(
+    `[engine_bridge] Storyboard salvo em "${resolvedPath}" (${config.scenes.length} cenas).`,
+  );
+  return resolvedPath;
+}

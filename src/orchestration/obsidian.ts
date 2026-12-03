@@ -71,17 +71,20 @@ export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): 
     '---',
   ].join('\n');
 
+  const envVarsLines = Object.entries(script.env_vars)
+    .map(([k, v]) => `- \`${k}=${v}\``)
+    .join('\n');
+
   const storyboardSections = script.storyboard
     .map((scene, idx) => {
       const lines = [
-        `### Cena ${idx + 1} — [${scene.camera_action}] [${scene.parallax_asset}]`,
-        `- Texto 3D: ${scene['3d_text_overlay']}`,
-        `- Palco: bg=${scene.background_scene ?? 'auto'} | target=${scene.camera_target ?? 'center'} | pose=${scene.character_pose ?? 'talking'} | vfx=${scene.vfx ?? 'none'}`,
+        `### Cena ${idx + 1} — ${scene.name} (\`${scene.id}\`)`,
+        `- Duração: ${scene.durationInSeconds}s | UI: \`${scene.ui.type}\` | Backdrop: \`${scene.backdrop.theme}\` | Transição: \`${scene.transitionOut}\``,
+        `- Headline: **${scene.text.headline}** (variant=\`${scene.text.variant}\`, pos=\`${scene.text.position}\`, z=${scene.text.z})`,
       ];
-      if (scene.asset_content) {
-        lines.push(`- Asset:\n\`\`\`\n${scene.asset_content}\n\`\`\``);
-      }
-      lines.push(`- Keywords: ${scene.highlight_keywords.join(', ') || 'nenhuma'}`);
+      if (scene.ui.states?.title) lines.push(`- UI Title: ${scene.ui.states.title}`);
+      if (scene.ui.states?.activeCommand) lines.push(`- Comando: \`${scene.ui.states.activeCommand}\``);
+      if (scene.ui.states?.promptText) lines.push(`- Prompt UI: ${scene.ui.states.promptText}`);
       return lines.join('\n');
     })
     .join('\n\n');
@@ -98,12 +101,15 @@ export function formatScriptToMarkdown(item: ContentItem, script: VideoScript): 
     `> Fonte: [${item.title}](${item.url})`,
     '',
     '## Hook (0s - 3s)',
-    script.hook_audio,
+    script.hook_audio ?? '(Sem hook_audio)',
     '',
     '## Body',
-    script.body_audio,
+    script.body_audio ?? '(Sem body_audio)',
     '',
-    '## Storyboard 2.5D',
+    '## Env Vars (`cinematic-engine-lab-2.5d`)',
+    envVarsLines,
+    '',
+    '## Storyboard',
     storyboardSections,
     '',
     '## Payload de Renderização (Não editar manualmente)',
