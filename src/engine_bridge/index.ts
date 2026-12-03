@@ -23,9 +23,13 @@ export * from './types';
 export { ENGINE_25D_DOSSIER } from './dossier';
 export {
   buildEngineStoryboardConfig,
+  directStoryboardFromScript,
   extractFailedGeneration,
   generateBridgePayload,
+  generateRawScriptLines,
+  loadArtDirectorPrompt,
   loadGroqSystemPrompt,
+  loadScriptwriterPrompt,
   normalizeStoryboardScenes,
   sanitizeEnvVars,
   syncStoryboardWithAudio,

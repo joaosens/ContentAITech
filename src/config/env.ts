@@ -54,11 +54,25 @@ export const env = {
 
   GROQ_MODEL: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
   GROQ_TEMPERATURE: parseNumber(process.env.GROQ_TEMPERATURE, 0.2),
-  GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 4096),
+  GROQ_SCRIPTWRITER_TEMPERATURE: parseNumber(process.env.GROQ_SCRIPTWRITER_TEMPERATURE, 0.7),
+  GROQ_ART_DIRECTOR_TEMPERATURE: parseNumber(process.env.GROQ_ART_DIRECTOR_TEMPERATURE, 0.1),
+  GROQ_MAX_COMPLETION_TOKENS: parseNumber(process.env.GROQ_MAX_COMPLETION_TOKENS, 6144),
   GROQ_TOP_P: parseNumber(process.env.GROQ_TOP_P, 1),
   GROQ_TIMEOUT_MS: parseNumber(process.env.GROQ_TIMEOUT_MS, 30000),
   GROQ_REASONING_EFFORT: parseReasoningEffort(process.env.GROQ_REASONING_EFFORT),
-  GROQ_SYSTEM_PROMPT_PATH: (process.env.GROQ_SYSTEM_PROMPT_PATH ?? './prompts/groq_director.md').trim(),
+  GROQ_SCRIPTWRITER_PROMPT_PATH: (
+    process.env.GROQ_SCRIPTWRITER_PROMPT_PATH ?? './prompts/groq_scriptwriter.md'
+  ).trim(),
+  GROQ_ART_DIRECTOR_PROMPT_PATH: (
+    process.env.GROQ_ART_DIRECTOR_PROMPT_PATH ??
+    process.env.GROQ_SYSTEM_PROMPT_PATH ??
+    './prompts/groq_art_director.md'
+  ).trim(),
+  GROQ_SYSTEM_PROMPT_PATH: (
+    process.env.GROQ_SYSTEM_PROMPT_PATH ??
+    process.env.GROQ_ART_DIRECTOR_PROMPT_PATH ??
+    './prompts/groq_art_director.md'
+  ).trim(),
   GROQ_WHISPER_MODEL: (process.env.GROQ_WHISPER_MODEL ?? 'whisper-large-v3-turbo').trim(),
   GROQ_WHISPER_LANGUAGE: (process.env.GROQ_WHISPER_LANGUAGE ?? 'pt').trim(),
   WHISPER_ENABLED: parseBool(process.env.WHISPER_ENABLED, true),
@@ -123,6 +137,8 @@ export type EnvKey = keyof typeof env;
 export function requireEnv(
   key:
     | 'GROQ_API_KEY'
+    | 'GROQ_SCRIPTWRITER_PROMPT_PATH'
+    | 'GROQ_ART_DIRECTOR_PROMPT_PATH'
     | 'GROQ_SYSTEM_PROMPT_PATH'
     | 'ELEVENLABS_API_KEY'
     | 'OBSIDIAN_REST_API_KEY'

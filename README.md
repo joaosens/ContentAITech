@@ -14,8 +14,10 @@ GitHub (open source / alternativas pagas) + HackerNews (alto impacto Tech/IA)
         ▼  [src/ingestion/ + filters.ts]
 SQLite (data/content_pool.db)  ── status: pending
         │
-        ▼  [src/engine_bridge/groqDirector.ts -> Groq + ENGINE_25D_DOSSIER]
-JSON Unificado: { title, hook_audio, body_audio, env_vars, storyboard }
+        ▼  [src/engine_bridge/groqDirector.ts -> Groq em 2 Etapas]
+Etapa 1 (Roteirista, temp=0.7, prompts/groq_scriptwriter.md) -> Falas linha por linha
+Etapa 2 (Diretor de Arte, temp=0.1, prompts/groq_art_director.md) -> JSON { env_vars, storyboard }
+Etapa 3 (Parser + Handoff) -> preserva falas exatas e valida payload Zod-safe
         │
         ▼  [src/orchestration/obsidian.ts] (opcional via fluxo de aprovação)
 Obsidian (SensLabs/Vault/YYYY-MM-DD-<slug>.md)
@@ -35,7 +37,7 @@ A ponte entre o cérebro e a engine externa é modularizada em responsabilidades
 
 * **[`types.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/types.ts):** Contratos TypeScript de `EngineEnvVars` (`REMOTION_APP_*`), `EngineStoryboardScene`, `EngineStoryboardConfig`, `BridgeGroqPayload` e `BridgeRenderResult`.
 * **[`dossier.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/dossier.ts):** `ENGINE_25D_DOSSIER` — especificação técnica completa da `cinematic-engine-lab-2.5d` enviada ao Groq (9 componentes UI: `NewsArticleCard`, `PromptInterface`, `CodeDiffWindow`, `VSCodeDracula`, `TerminalWindow`, `BrowserWindow`, `ExplorerFolders`, `AppleMonitor`, `None`, temas de backdrop, poses de câmera, variáveis HEX e regra de separação Z `>= 40px`).
-* **[`groqDirector.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/groqDirector.ts):** Consulta o Groq, normaliza `env_vars` e `storyboard` e garante automaticamente as restrições do schema Zod da engine (`|text.z - ui.placement.z| >= 40` e `ui.placement.z - backdrop.zDepth >= 40`).
+* **[`groqDirector.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/groqDirector.ts):** Pipeline Groq em 2 etapas (`generateRawScriptLines` `temp=0.7` com [`prompts/groq_scriptwriter.md`](file:///C:/Sens/Projects/ContentAITech/prompts/groq_scriptwriter.md) → `directStoryboardFromScript` `temp=0.1` JSON estrito com [`prompts/groq_art_director.md`](file:///C:/Sens/Projects/ContentAITech/prompts/groq_art_director.md)) + normalização Zod-safe (`|text.z - ui.placement.z| >= 40`).
 * **[`engineFiles.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/engineFiles.ts):** Grava dinamicamente o `.env` raiz e o `src/data/mock_storyboard.json` da engine externa.
 * **[`renderer.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/renderer.ts):** Dispara `npm run render:storyboard` via `child_process.spawn` com `cwd` na engine externa (isolando variáveis `REMOTION_APP_*` do ambiente) e move o `.mp4` gerado de `out/` para `outputs/`.
 * **[`index.ts`](file:///C:/Sens/Projects/ContentAITech/src/engine_bridge/index.ts):** Orquestrador `dispatchRenderToEngine()` / `runBridgeFromContentItem()` e CLI direta (`npm run bridge`).
@@ -95,8 +97,8 @@ ContentAITech/
 
 | Variável | Descrição |
 | :--- | :--- |
-| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo e parâmetros de geração |
-| `GROQ_SYSTEM_PROMPT_PATH` | Caminho do arquivo Markdown com o System Prompt real do Groq (`./prompts/groq_director.md`) |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_SCRIPTWRITER_TEMPERATURE`, `GROQ_ART_DIRECTOR_TEMPERATURE`, `GROQ_MAX_COMPLETION_TOKENS`, `GROQ_TOP_P`, `GROQ_TIMEOUT_MS`, `GROQ_REASONING_EFFORT` | Chave Groq, modelo e parâmetros das 2 etapas (`0.7` roteirista / `0.1` JSON) |
+| `GROQ_SCRIPTWRITER_PROMPT_PATH`, `GROQ_ART_DIRECTOR_PROMPT_PATH` | Caminhos dos `.md` da Etapa 1 (`./prompts/groq_scriptwriter.md`) e Etapa 2 (`./prompts/groq_art_director.md`) |
 | `ENGINE_25D_ROOT` | Raiz da engine externa (`C:/Sens/Design/engines/cinematic-engine-lab-2.5d`) |
 | `ENGINE_25D_STORYBOARD_PATH` | Caminho absoluto do `mock_storyboard.json` da engine externa |
 | `OUTPUTS_DIR` | Pasta de destino final dos `.mp4` neste repositório (`outputs`) |

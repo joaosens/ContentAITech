@@ -246,7 +246,7 @@ export function normalizeStoryboardScenes(
     throw new Error('Storyboard inválido: array de cenas não vazio é obrigatório.');
   }
 
-  return sceneArray.slice(0, 6).map((rawScene, idx) => {
+  return sceneArray.slice(0, 24).map((rawScene, idx) => {
     const sc = (typeof rawScene === 'object' && rawScene !== null ? rawScene : {}) as Record<
       string,
       unknown
@@ -308,7 +308,7 @@ export function normalizeStoryboardScenes(
         typeof sc.name === 'string' && sc.name.trim()
           ? sc.name.trim()
           : `Cena ${idx + 1}`,
-      durationInSeconds: Math.min(8, Math.max(1.5, coercePositive(sc.durationInSeconds, 3.5))),
+      durationInSeconds: Math.min(8, Math.max(1.0, coercePositive(sc.durationInSeconds, 1.5))),
       backdrop: {
         theme: coerceEnum(backdropRaw.theme, VALID_BACKDROP_THEMES, 'dark-tech'),
         showDarkGradient:
@@ -456,11 +456,14 @@ export function syncStoryboardWithAudio(
   };
 }
 
-/**
- * Carrega o arquivo Markdown apontado por `GROQ_SYSTEM_PROMPT_PATH` no `.env`.
- */
-export function loadGroqSystemPrompt(): string {
-  const configuredPath = requireEnv('GROQ_SYSTEM_PROMPT_PATH');
+export interface RawScriptResult {
+  lines: string[];
+  hookAudio: string;
+  bodyAudio: string;
+  fullScript: string;
+}
+
+function loadPromptFile(configuredPath: string, envKey: string): string {
   const candidatePaths = [
     path.resolve(process.cwd(), configuredPath),
     path.resolve(__dirname, '../..', configuredPath),
@@ -469,16 +472,43 @@ export function loadGroqSystemPrompt(): string {
   const foundPath = candidatePaths.find((candidate) => fs.existsSync(candidate));
   if (!foundPath) {
     throw new Error(
-      `Arquivo de System Prompt não encontrado em GROQ_SYSTEM_PROMPT_PATH="${configuredPath}" (caminhos testados: ${candidatePaths.join(', ')}).`,
+      `Arquivo de prompt não encontrado em ${envKey}="${configuredPath}" (caminhos testados: ${candidatePaths.join(', ')}).`,
     );
   }
 
   const filePrompt = fs.readFileSync(foundPath, 'utf-8').trim();
   if (!filePrompt) {
-    throw new Error(`Arquivo de System Prompt vazio em "${foundPath}".`);
+    throw new Error(`Arquivo de prompt vazio em "${foundPath}" (${envKey}).`);
   }
 
   return filePrompt;
+}
+
+/**
+ * Carrega o System Prompt da Etapa 1 (O Roteirista) via `GROQ_SCRIPTWRITER_PROMPT_PATH`.
+ */
+export function loadScriptwriterPrompt(): string {
+  return loadPromptFile(
+    requireEnv('GROQ_SCRIPTWRITER_PROMPT_PATH'),
+    'GROQ_SCRIPTWRITER_PROMPT_PATH',
+  );
+}
+
+/**
+ * Carrega o System Prompt da Etapa 2 (O Diretor de Arte) via `GROQ_ART_DIRECTOR_PROMPT_PATH`.
+ */
+export function loadArtDirectorPrompt(): string {
+  return loadPromptFile(
+    requireEnv('GROQ_ART_DIRECTOR_PROMPT_PATH'),
+    'GROQ_ART_DIRECTOR_PROMPT_PATH',
+  );
+}
+
+/**
+ * Alias retrocompatível para o dossiê do Diretor de Arte.
+ */
+export function loadGroqSystemPrompt(): string {
+  return loadArtDirectorPrompt();
 }
 
 export function extractFailedGeneration(err: unknown): string | undefined {
@@ -496,36 +526,111 @@ export function extractFailedGeneration(err: unknown): string | undefined {
   return undefined;
 }
 
-export async function generateBridgePayload(input: {
+function createGroqClient(): Groq {
+  return new Groq({
+    apiKey: requireEnv('GROQ_API_KEY'),
+    timeout: env.GROQ_TIMEOUT_MS,
+    maxRetries: 0,
+  });
+}
+
+function parseScriptLines(rawText: string): RawScriptResult {
+  const lines = rawText
+    .replace(/^```[\s\S]*?\r?\n|```$/gm, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
+    .filter((line) => line.length > 0);
+
+  if (lines.length < 2) {
+    throw new Error(
+      `[Etapa 1 - Roteirista] Roteiro insuficiente (${lines.length} linha(s)). Mínimo exigido: 2 linhas.`,
+    );
+  }
+
+  return {
+    lines,
+    hookAudio: lines[0],
+    bodyAudio: lines.slice(1).join(' '),
+    fullScript: lines.join('\n'),
+  };
+}
+
+/**
+ * Etapa 1: O Roteirista (Criatividade Pura, temperature=0.7, texto linha por linha).
+ */
+export async function generateRawScriptLines(input: {
   id?: number;
   source?: string;
   title: string;
   url?: string;
   raw_text: string;
-}): Promise<BridgeGroqPayload> {
-  const apiKey = requireEnv('GROQ_API_KEY');
-  const systemPrompt = loadGroqSystemPrompt();
-
-  const groq = new Groq({
-    apiKey,
-    timeout: env.GROQ_TIMEOUT_MS,
-    maxRetries: 0,
-  });
+}): Promise<RawScriptResult> {
+  const systemPrompt = loadScriptwriterPrompt();
+  const groq = createGroqClient();
 
   const userPrompt = [
-    `Item ID: ${input.id ?? 'N/A'}`,
-    `Fonte: ${input.source ?? 'manual'}`,
-    `Título: ${input.title}`,
+    `Notícia / Trend (${input.source ?? 'manual'}): ${input.title}`,
     `URL: ${input.url ?? 'N/A'}`,
-    `Dados brutos:\n${input.raw_text}`,
-    'Retorne o JSON unificado contendo title, hook_audio, body_audio, env_vars e storyboard para a engine cinematic-engine-lab-2.5d.',
+    `Contexto:\n${input.raw_text}`,
   ].join('\n\n');
 
   try {
-    console.log(`[engine_bridge] Consultando Groq (${env.GROQ_MODEL}) para "${input.title}"...`);
+    console.log(
+      `[engine_bridge][Etapa 1 - Roteirista] Gerando roteiro (${env.GROQ_MODEL}, temp=${env.GROQ_SCRIPTWRITER_TEMPERATURE}) para "${input.title}"...`,
+    );
     const completion = await groq.chat.completions.create({
       model: env.GROQ_MODEL,
-      temperature: env.GROQ_TEMPERATURE,
+      temperature: env.GROQ_SCRIPTWRITER_TEMPERATURE,
+      max_completion_tokens: env.GROQ_MAX_COMPLETION_TOKENS,
+      top_p: env.GROQ_TOP_P,
+      ...(env.GROQ_REASONING_EFFORT ? { reasoning_effort: env.GROQ_REASONING_EFFORT } : {}),
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+
+    const content = completion.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error('Resposta vazia da API do Groq na Etapa 1 (Roteirista).');
+    }
+
+    const parsed = parseScriptLines(content);
+    console.log(
+      `[engine_bridge][Etapa 1 - Roteirista] Roteiro aprovado com ${parsed.lines.length} linhas.`,
+    );
+    return parsed;
+  } catch (err) {
+    failFastOnRateLimit('Groq API (Etapa 1: Roteirista)', err);
+    throw err;
+  }
+}
+
+/**
+ * Etapa 2: O Diretor de Arte (Estrutura JSON estrita, temperature=0.1).
+ */
+export async function directStoryboardFromScript(
+  input: { title: string; url?: string },
+  rawScript: RawScriptResult,
+): Promise<unknown> {
+  const systemPrompt = loadArtDirectorPrompt();
+  const groq = createGroqClient();
+
+  const userPrompt = [
+    'Aqui está o roteiro aprovado:',
+    rawScript.fullScript,
+    '',
+    `Referência da notícia (${input.title} | ${input.url ?? 'N/A'}):`,
+    'Sua tarefa é enquadrar CADA linha desse roteiro em uma cena do nosso JSON, respeitando as janelas e a física da engine. O vídeo final deve usar as falas exatas desse roteiro. Retorne EXCLUSIVAMENTE o objeto JSON com `env_vars` e `storyboard`.',
+  ].join('\n');
+
+  try {
+    console.log(
+      `[engine_bridge][Etapa 2 - Diretor de Arte] Enquadrando ${rawScript.lines.length} linhas em JSON (${env.GROQ_MODEL}, temp=${env.GROQ_ART_DIRECTOR_TEMPERATURE})...`,
+    );
+    const completion = await groq.chat.completions.create({
+      model: env.GROQ_MODEL,
+      temperature: env.GROQ_ART_DIRECTOR_TEMPERATURE,
       max_completion_tokens: env.GROQ_MAX_COMPLETION_TOKENS,
       top_p: env.GROQ_TOP_P,
       ...(env.GROQ_REASONING_EFFORT ? { reasoning_effort: env.GROQ_REASONING_EFFORT } : {}),
@@ -538,20 +643,41 @@ export async function generateBridgePayload(input: {
 
     const content = completion.choices[0]?.message?.content;
     if (!content) {
-      throw new Error('Resposta vazia da API do Groq.');
+      throw new Error('Resposta vazia da API do Groq na Etapa 2 (Diretor de Arte).');
     }
 
-    const parsed: unknown = JSON.parse(content);
-    return validateBridgePayload(parsed, input.title);
+    return JSON.parse(content) as unknown;
   } catch (err) {
-    failFastOnRateLimit('Groq API', err);
+    failFastOnRateLimit('Groq API (Etapa 2: Diretor de Arte)', err);
     const failedGeneration = extractFailedGeneration(err);
     if (failedGeneration) {
       console.error(
-        '[engine_bridge] Recusa/falha de validação JSON do Groq (failed_generation):',
+        '[engine_bridge][Etapa 2 - Diretor de Arte] Recusa/falha JSON do Groq (failed_generation):',
         failedGeneration,
       );
     }
     throw err;
   }
+}
+
+/**
+ * Orquestra Etapa 1 (Roteirista) -> Etapa 2 (Diretor de Arte) -> Etapa 3 (Parse & Validação).
+ */
+export async function generateBridgePayload(input: {
+  id?: number;
+  source?: string;
+  title: string;
+  url?: string;
+  raw_text: string;
+}): Promise<BridgeGroqPayload> {
+  const rawScript = await generateRawScriptLines(input);
+  const rawJson = await directStoryboardFromScript(input, rawScript);
+  const validated = validateBridgePayload(rawJson, input.title);
+
+  // Etapa 3: garante que o vídeo e o TTS usem as falas exatas geradas na Etapa 1
+  return {
+    ...validated,
+    hook_audio: rawScript.hookAudio,
+    body_audio: rawScript.bodyAudio,
+  };
 }

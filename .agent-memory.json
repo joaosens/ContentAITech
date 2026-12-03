@@ -1,7 +1,7 @@
 {
   "stack": "Node.js v24, TypeScript, SQLite3, Axios, Groq SDK, node-cron + Bridge externa para cinematic-engine-lab-2.5d (Remotion)",
   "keyFiles": {
-    "src/config/env.ts": "Configuração tipada .env com GROQ_SYSTEM_PROMPT_PATH e rotas da engine externa",
+    "src/config/env.ts": "Configuração tipada .env com caminhos e temperaturas das 2 etapas Groq",
     "src/config/http.ts": "FailFastError HTTP 401/403/429 com fechamento limpo do SQLite",
     "src/ingestion/db.ts": "SQLite content_pool com getContentById e deduplicação por URL",
     "src/ingestion/github.ts": "Curadoria GitHub IPv4 (open source, vibecoding, alternativas pagas)",
@@ -32,11 +32,13 @@
     "src/remotion/engine/WorkspaceMidground.tsx": "Mesa, luminária glow e monitor 3D midground",
     "src/engine_bridge/dossier.ts": "Dossiê técnico completo da cinematic-engine-lab-2.5d para o Groq",
     "src/engine_bridge/engineFiles.ts": "Sobrescrita dinâmica de .env e src/data/mock_storyboard.json na engine externa",
-    "src/engine_bridge/groqDirector.ts": "Carrega GROQ_SYSTEM_PROMPT_PATH (.md) e normaliza payload para Zod da engine",
+    "src/engine_bridge/groqDirector.ts": "Pipeline 2 etapas (generateRawScriptLines -> directStoryboardFromScript -> validateBridgePayload)",
     "src/engine_bridge/index.ts": "dispatchRenderToEngine, runBridgeFromContentItem e CLI npm run bridge",
     "src/engine_bridge/renderer.ts": "Subprocesso npm run render:storyboard + movimentação do MP4 para outputs/",
     "src/engine_bridge/types.ts": "Contratos EngineEnvVars, EngineStoryboardScene e BridgeGroqPayload",
-    "prompts/groq_director.md": "System Prompt oficial do Groq Diretor 2.5D (referenciado por GROQ_SYSTEM_PROMPT_PATH)"
+    "prompts/groq_director.md": "System Prompt oficial do Groq Diretor 2.5D (referenciado por GROQ_SYSTEM_PROMPT_PATH)",
+    "prompts/groq_art_director.md": "System Prompt da Etapa 2 (Diretor de Arte JSON 2.5D)",
+    "prompts/groq_scriptwriter.md": "System Prompt da Etapa 1 (Roteirista TikTok/Reels linha por linha)"
   },
   "decisions": [
     "Fail-Fast 403/429 via src/config/http.ts (zero wait/retry loops); usar axios em vez de fetch nativo no Windows para evitar timeout IPv6; Remotion v4 com staticFile em ./assets e limpeza seletiva de runtime assets.",
@@ -44,7 +46,8 @@
     "Engine 2.5D completa seguindo .agents/skills/cinematic_engine_2.5d.md (BackgroundScenery, WorkspaceMidground, PixelCharacter, FloatingUI, VFX, CameraProvider com drifting/shake/camera_events, KineticCaption bouncing 150%); ENGINE_COMPONENT_CATALOG injetado no llm.ts + GROQ_SYSTEM_PROMPT no .env; IPv4 force nas buscas GitHub/HN.",
     "ContentAITech é estritamente Cérebro/Orquestrador (zero renderização local); toda renderização é delegada via src/engine_bridge para C:/Sens/Design/engines/cinematic-engine-lab-2.5d (env_vars -> .env, storyboard -> mock_storyboard.json, npm run render:storyboard -> move MP4 para outputs/).",
     "Handoff completo de 3 arquivos (.env, mock_storyboard.json, voice.mp3) entre ContentAITech e cinematic-engine-lab-2.5d usando groq_system_prompt.md, TTS (ElevenLabs/edge-tts) + Groq Whisper verbose_json, sincronização proporcional de cenas pelo áudio, subprocesso npm run render:storyboard e resgate do MP4 para outputs/.",
-    "System Prompt do Groq lido exclusivamente via GROQ_SYSTEM_PROMPT_PATH (./prompts/groq_director.md); parser em groqDirector.ts suporta highlights em array, fallback de title e ui.position/text.position.z."
+    "System Prompt do Groq lido exclusivamente via GROQ_SYSTEM_PROMPT_PATH (./prompts/groq_director.md); parser em groqDirector.ts suporta highlights em array, fallback de title e ui.position/text.position.z.",
+    "Pipeline Groq em 2 etapas isoladas: Etapa 1 Roteirista (temp=0.7, GROQ_SCRIPTWRITER_PROMPT_PATH=./prompts/groq_scriptwriter.md) -> Etapa 2 Diretor de Arte JSON estrito (temp=0.1, GROQ_ART_DIRECTOR_PROMPT_PATH=./prompts/groq_art_director.md) -> Etapa 3 Parse & preservação exata das falas."
   ],
-  "updatedAt": "2026-12-03T19:43:14.790Z"
+  "updatedAt": "2026-12-03T20:16:37.160Z"
 }

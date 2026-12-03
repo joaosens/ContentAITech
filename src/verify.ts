@@ -5,7 +5,8 @@ import { env } from './config/env';
 import {
   buildEngineStoryboardConfig,
   dispatchRenderToEngine,
-  loadGroqSystemPrompt,
+  loadArtDirectorPrompt,
+  loadScriptwriterPrompt,
   normalizeStoryboardScenes,
   syncStoryboardWithAudio,
   validateBridgePayload,
@@ -58,14 +59,18 @@ function testBridgeValidationAndZGapFix(): void {
   const wrappedScenes = normalizeStoryboardScenes({ scenes: rawPayload.storyboard }, 'Fallback');
   assert.equal(wrappedScenes.length, 1);
 
-  const systemPrompt = loadGroqSystemPrompt();
-  assert.ok(systemPrompt.includes('NewsArticleCard'), 'Prompt .md deve documentar NewsArticleCard');
-  assert.ok(systemPrompt.includes('CodeDiffWindow'), 'Prompt .md deve documentar CodeDiffWindow');
-  assert.ok(systemPrompt.includes('env_vars'), 'Prompt .md deve documentar env_vars');
-  assert.ok(systemPrompt.includes('storyboard'), 'Prompt .md deve documentar storyboard');
+  const scriptwriterPrompt = loadScriptwriterPrompt();
+  assert.ok(scriptwriterPrompt.includes('Hook impactante'), 'groq_scriptwriter.md deve definir Hook impactante');
+  assert.ok(scriptwriterPrompt.includes('1.5s'), 'groq_scriptwriter.md deve definir ritmo 1.5s');
+
+  const artDirectorPrompt = loadArtDirectorPrompt();
+  assert.ok(artDirectorPrompt.includes('NewsArticleCard'), 'groq_art_director.md deve documentar NewsArticleCard');
+  assert.ok(artDirectorPrompt.includes('CodeDiffWindow'), 'groq_art_director.md deve documentar CodeDiffWindow');
+  assert.ok(artDirectorPrompt.includes('env_vars'), 'groq_art_director.md deve documentar env_vars');
+  assert.ok(artDirectorPrompt.includes('storyboard'), 'groq_art_director.md deve documentar storyboard');
   assert.ok(
-    systemPrompt.includes('REMOTION_APP_OUTPUT_FILENAME'),
-    'Prompt .md deve documentar REMOTION_APP_OUTPUT_FILENAME',
+    artDirectorPrompt.includes('REMOTION_APP_OUTPUT_FILENAME'),
+    'groq_art_director.md deve documentar REMOTION_APP_OUTPUT_FILENAME',
   );
 
   const directorStylePayload = validateBridgePayload(
